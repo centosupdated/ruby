@@ -1,7 +1,7 @@
 %global major_version 2
 %global minor_version 0
 %global teeny_version 0
-%global patch_level 247
+%global patch_level 353
 
 %global major_minor_version %{major_version}.%{minor_version}
 
@@ -26,10 +26,10 @@
 %endif
 
 
-%global release 16
+%global release 20
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
-%global rubygems_version 2.0.3
+%global rubygems_version 2.0.14
 
 # The RubyGems library has to stay out of Ruby directory three, since the
 # RubyGems should be share by all Ruby implementations.
@@ -139,11 +139,6 @@ Patch13: rubygems-2.0.0-Do-not-modify-global-Specification.dirs-during-insta.pat
 # This prevents issues, when ruby configuration specifies --with-ruby-version=''.
 # https://github.com/rubygems/rubygems/pull/455
 Patch14: rubygems-2.0.0-Fixes-for-empty-ruby-version.patch
-# Although this does not directly affects Fedora ATM, it might be issue when
-# rebuilding package on different platform (RHEL7). Please keep the patch until
-# it is resolved in upstream.
-# https://bugs.ruby-lang.org/issues/8384
-Patch15: ruby-2.0.0-p195-Fix-build-against-OpenSSL-with-enabled-ECC-curves.patch
 # Adds aarch64 support.
 # http://bugs.ruby-lang.org/issues/8331
 # https://bugzilla.redhat.com/show_bug.cgi?id=926463
@@ -160,16 +155,12 @@ Patch18: ruby-2.0.0-p247-Revert-mkmf.rb-prefix-install_dirs-only-with-DESTDIR.pa
 # Fixes multilib conlicts of .gemspec files.
 # https://bugs.ruby-lang.org/issues/8623
 Patch19: ruby-2.0.0-p247-Make-stable-Gem-Specification.files-in-default-.gems.patch
-
-# Version regex algorithmic complexity vulnerability
-# CVE-2013-4287
-# http://svn.ruby-lang.org/cgi-bin/viewvc.cgi?view=revision&revision=42937
-Patch100: ruby-2.0.0-p313-CVE-2013-4287-algorithmic-complexity-vulnerability.patch
-# Version regex algorithmic complexity vulnerability (CVE for incomplete
-# fix for CVE-2013-4287)
-# CVE-2013-4363
-# http://bugs.ruby-lang.org/issues/8950
-Patch101: ruby-2.0.0-p318-CVE-2013-4636-algorithmic-complexity-vulnerability.patch
+# Backport regenerated certificates for IMAP tests.
+# http://bugs.ruby-lang.org/issues/9341
+Patch20: ruby-2.1.1-fix-test-failures-due-to-expired-certs.patch
+# Fix test_aes_gcm_wrong_tag(OpenSSL::TestCipher) random test failures.
+# https://bugs.ruby-lang.org/issues/8439
+Patch21: ruby-2.1.0-test_aes_gcm_wrong_tag-Dont-use-String-succ.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
@@ -434,14 +425,12 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch12 -p1
 %patch13 -p1
 %patch14 -p1
-%patch15 -p1
 %patch16 -p1
 %patch17 -p1
 %patch18 -p1
 %patch19 -p1
-
-%patch100 -p1
-%patch101
+%patch20 -p1
+%patch21 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -609,7 +598,9 @@ DISABLE_TESTS="-x test_dl2.rb $DISABLE_TESTS"
 # the test suite).
 touch abrt.rb
 
-make check TESTS="-v $DISABLE_TESTS"
+# Allow MD5 in OpenSSL.
+# https://bugs.ruby-lang.org/issues/9154
+OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 
 %post libs -p /sbin/ldconfig
 
@@ -903,6 +894,28 @@ make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
+* Fri Jan 24 2014 Daniel Mach <dmach@redhat.com> - 2.0.0.353-20
+- Mass rebuild 2014-01-24
+
+* Tue Jan 07 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.353-19
+- Update to Ruby 2.0.0-p353.
+  - Resolves: rhbz#1033923
+- Allow MD5 in OpenSSL for tests.
+
+* Fri Jan 03 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.247-18
+- Fix FTBFS due to expired certificate for IMAP test case.
+- Fix test_aes_gcm_wrong_tag random failures.
+  - Resolves: rhbz#1048899
+
+* Fri Dec 27 2013 Daniel Mach <dmach@redhat.com> - 2.0.0.247-18
+- Mass rebuild 2013-12-27
+
+* Mon Nov 25 2013 Vít Ondruch <vondruch@redhat.com> - 2.0.0.247-17
+- Heap overflow in floating point parsing (CVE-2013-4164).
+  * ruby-2.0.0-p353-CVE-2013-4164-ignore-too-long-fraction-part.patch
+  - Resolves: rhbz#1033503
+- Allow MD5 in OpenSSL tests.
+
 * Wed Sep 25 2013 Vít Ondruch <vondruch@redhat.com> - 2.0.0.247-16
 - Fix version regex algorithmic complexity vulnerability (CVE for incomplete
   fix for CVE-2013-4287) (CVE-2013-4363).
