@@ -26,7 +26,7 @@
 %endif
 
 
-%global release 20
+%global release 22
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 %global rubygems_version 2.0.14
@@ -161,6 +161,18 @@ Patch20: ruby-2.1.1-fix-test-failures-due-to-expired-certs.patch
 # Fix test_aes_gcm_wrong_tag(OpenSSL::TestCipher) random test failures.
 # https://bugs.ruby-lang.org/issues/8439
 Patch21: ruby-2.1.0-test_aes_gcm_wrong_tag-Dont-use-String-succ.patch
+# Fix test suite for new tzdata
+# https://bugs.ruby-lang.org/issues/10245
+Patch22: ruby-2.2.0-fix-error-with-tzdata.patch
+# CVE-2014-4975: Fix off-by-one stack-based buffer overflow in the encodes() function
+# https://bugs.ruby-lang.org/issues/10019
+Patch23: ruby-2.1.0-CVE-2014-4975-fix-buffer-overru-by-tail_lf.patch
+# CVE-2014-8080: Fix REXML billion laughs attack via parameter entity expansion.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1157709
+Patch24: ruby-2.0.0-p594-CVE-2014-8080-REXML-billion-laughs-attack.patch
+# CVE-2014-8090: REXML incomplete fix for CVE-2014-8080.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1159927
+Patch25: ruby-2.0.0-p598-CVE-2014-8090-REXML-incomplete-fix-for-CVE-2014-8080.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
@@ -431,6 +443,10 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch19 -p1
 %patch20 -p1
 %patch21 -p1
+%patch22 -p1
+%patch23
+%patch24
+%patch25
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -894,6 +910,22 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
+* Sun Nov 16 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.353-22
+- Fix REXML billion laughs attack via parameter entity expansion
+  (CVE-2014-8080).
+  Resolves: rhbz#1163998
+- REXML incomplete fix for CVE-2014-8080 (CVE-2014-8090).
+  Resolves: rhbz#1163998
+
+* Fri Nov 14 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.353-21
+- Fix off-by-one stack-based buffer overflow in the encodes() function
+  (CVE-2014-4975)
+  Resolves: rhbz#1163998
+
+* Tue Sep 23 2014 Josef Stribny <jstribny@redhat.com> - 2.0.0.353-21
+- Fix FTBFS with new tzdata
+  Related: rhbz#1163998
+
 * Fri Jan 24 2014 Daniel Mach <dmach@redhat.com> - 2.0.0.353-20
 - Mass rebuild 2014-01-24
 
