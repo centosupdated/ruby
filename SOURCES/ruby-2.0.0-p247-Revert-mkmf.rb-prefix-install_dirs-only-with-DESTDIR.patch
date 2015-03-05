@@ -46,7 +46,7 @@ index ee89198..cca487e 100644
        ]
      end
      dirs << ['target_prefix', (target_prefix ? "/#{target_prefix}" : "")]
-@@ -1728,7 +1728,6 @@ SRC
+@@ -1741,7 +1741,6 @@ SRC
    end
  
    def with_destdir(dir)
@@ -54,7 +54,7 @@ index ee89198..cca487e 100644
      dir = dir.sub($dest_prefix_pattern, '')
      /\A\$[\(\{]/ =~ dir ? dir : "$(DESTDIR)"+dir
    end
-@@ -1787,8 +1786,8 @@ ECHO = $(ECHO1:0=@echo)
+@@ -1800,8 +1799,8 @@ ECHO = $(ECHO1:0=@echo)
  #### Start of system configuration section. ####
  #{"top_srcdir = " + $top_srcdir.sub(%r"\A#{Regexp.quote($topdir)}/", "$(topdir)/") if $extmk}
  srcdir = #{srcdir.gsub(/\$\((srcdir)\)|\$\{(srcdir)\}/) {mkintpath(CONFIG[$1||$2]).unspace}}

@@ -1,7 +1,7 @@
 %global major_version 2
 %global minor_version 0
 %global teeny_version 0
-%global patch_level 353
+%global patch_level 598
 
 %global major_minor_version %{major_version}.%{minor_version}
 
@@ -26,7 +26,7 @@
 %endif
 
 
-%global release 22
+%global release 24
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 %global rubygems_version 2.0.14
@@ -152,28 +152,12 @@ Patch17: ruby-2.1.0-Allow-to-specify-additional-preludes-by-configuratio.patch
 # Fixes issues with DESTDIR.
 # https://bugs.ruby-lang.org/issues/8115
 Patch18: ruby-2.0.0-p247-Revert-mkmf.rb-prefix-install_dirs-only-with-DESTDIR.patch
-# Fixes multilib conlicts of .gemspec files.
-# https://bugs.ruby-lang.org/issues/8623
-Patch19: ruby-2.0.0-p247-Make-stable-Gem-Specification.files-in-default-.gems.patch
-# Backport regenerated certificates for IMAP tests.
-# http://bugs.ruby-lang.org/issues/9341
-Patch20: ruby-2.1.1-fix-test-failures-due-to-expired-certs.patch
-# Fix test_aes_gcm_wrong_tag(OpenSSL::TestCipher) random test failures.
-# https://bugs.ruby-lang.org/issues/8439
-Patch21: ruby-2.1.0-test_aes_gcm_wrong_tag-Dont-use-String-succ.patch
-# Fix test suite for new tzdata
-# https://bugs.ruby-lang.org/issues/10245
-Patch22: ruby-2.2.0-fix-error-with-tzdata.patch
+# Fix FTBFS due to a support for RFC 5649 in OpenSSL
+# https://bugs.ruby-lang.org/issues/10229
+Patch23: ruby-openssl-wrap-cipher-fix.patch
 # CVE-2014-4975: Fix off-by-one stack-based buffer overflow in the encodes() function
 # https://bugs.ruby-lang.org/issues/10019
-Patch23: ruby-2.1.0-CVE-2014-4975-fix-buffer-overru-by-tail_lf.patch
-# CVE-2014-8080: Fix REXML billion laughs attack via parameter entity expansion.
-# https://bugzilla.redhat.com/show_bug.cgi?id=1157709
-Patch24: ruby-2.0.0-p594-CVE-2014-8080-REXML-billion-laughs-attack.patch
-# CVE-2014-8090: REXML incomplete fix for CVE-2014-8080.
-# https://bugzilla.redhat.com/show_bug.cgi?id=1159927
-Patch25: ruby-2.0.0-p598-CVE-2014-8090-REXML-incomplete-fix-for-CVE-2014-8080.patch
-
+Patch24: ruby-2.1.0-CVE-2014-4975-fix-buffer-overru-by-tail_lf.patch
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
 # Make the bigdecimal gem a runtime dependency of Ruby to avoid problems
@@ -440,13 +424,8 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch16 -p1
 %patch17 -p1
 %patch18 -p1
-%patch19 -p1
-%patch20 -p1
-%patch21 -p1
-%patch22 -p1
-%patch23
+%patch23 -p1
 %patch24
-%patch25
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -662,8 +641,8 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 # local system administrator.
 %exclude %{ruby_sitelibdir}
 %exclude %{ruby_sitearchdir}
-%{ruby_vendorlibdir}
-%{ruby_vendorarchdir}
+%dir %{ruby_vendorlibdir}
+%dir %{ruby_vendorarchdir}
 
 # List all these files explicitly to prevent surprises
 # Platform independent libraries.
@@ -910,21 +889,39 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
-* Sun Nov 16 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.353-22
-- Fix REXML billion laughs attack via parameter entity expansion
-  (CVE-2014-8080).
-  Resolves: rhbz#1163998
-- REXML incomplete fix for CVE-2014-8080 (CVE-2014-8090).
-  Resolves: rhbz#1163998
-
-* Fri Nov 14 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.353-21
+* Fri Nov 14 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.598-24
+- Rebased to Ruby 2.0.0-p598.
+  * Remove Patch19: ruby-2.0.0-p247-Make-stable-Gem-Specification.files-in-
+      default-.gems.patch; subsumed
+  * Remove Patch20: ruby-2.1.1-fix-test-failures-due-to-expired-certs.patch;
+      subsumed
+  * Remove Patch21: ruby-2.1.0-test_aes_gcm_wrong_tag-Dont-use-String
+      -succ.patch; subsumed
+  * Remove Patch22: ruby-2.2.0-fix-error-with-tzdata.patch; subsumed
+  Resolves: rhbz#1071187
+- Incorporates fixes for CVE-2014-8080 and CVE-2015-8090.
+  Resolves: rhbz#1164000
+- Fix for Proxy Realm feature.
+  Resolves: rhbz#1122140
 - Fix off-by-one stack-based buffer overflow in the encodes() function
-  (CVE-2014-4975)
-  Resolves: rhbz#1163998
+  (CVE-2014-4975).
+  Related: rhbz#1164000
 
-* Tue Sep 23 2014 Josef Stribny <jstribny@redhat.com> - 2.0.0.353-21
+* Wed Sep 24 2014 Josef Stribny <jstribny@redhat.com> - 2.0.0.353-23
+- Add missing patch for new tzdata
+  Related: rhbz#1144023
+- Add missing patch for RFC 5649 in OpenSSL
+  Related: rhbz#1145692
+
+* Tue Sep 23 2014 Josef Stribny <jstribny@redhat.com> - 2.0.0.353-22
 - Fix FTBFS with new tzdata
-  Related: rhbz#1163998
+  Resolves: rhbz#1144023
+- Fix FTBFS due to a support for RFC 5649 in OpenSSL
+  Resolves: rhbz#1145692
+
+* Thu Aug 14 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.353-21
+- Add support for ppc64le arch.
+  Resolves: rhbz#1126146
 
 * Fri Jan 24 2014 Daniel Mach <dmach@redhat.com> - 2.0.0.353-20
 - Mass rebuild 2014-01-24
