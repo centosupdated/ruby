@@ -26,7 +26,7 @@
 %endif
 
 
-%global release 24
+%global release 25
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 %global rubygems_version 2.0.14
@@ -158,6 +158,9 @@ Patch23: ruby-openssl-wrap-cipher-fix.patch
 # CVE-2014-4975: Fix off-by-one stack-based buffer overflow in the encodes() function
 # https://bugs.ruby-lang.org/issues/10019
 Patch24: ruby-2.1.0-CVE-2014-4975-fix-buffer-overru-by-tail_lf.patch
+# DNS Resolv broken when resolv.conf has option ndots > 1
+# https://bugzilla.redhat.com/show_bug.cgi?id=1200419
+Patch25: ruby-2.0.0-p607-DNS-Resolv-fall-back-if-canonicalization-fails.patch
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
 # Make the bigdecimal gem a runtime dependency of Ruby to avoid problems
@@ -426,6 +429,7 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch18 -p1
 %patch23 -p1
 %patch24
+%patch25 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -889,6 +893,10 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
+* Mon Apr 27 2015 Vít Ondruch <vondruch@redhat.com> - 2.0.0.598-25
+- Fix broken DNS Resolv when resolv.conf has option ndots > 1.
+  Resolves: rhbz#1200419
+
 * Fri Nov 14 2014 Vít Ondruch <vondruch@redhat.com> - 2.0.0.598-24
 - Rebased to Ruby 2.0.0-p598.
   * Remove Patch19: ruby-2.0.0-p247-Make-stable-Gem-Specification.files-in-
