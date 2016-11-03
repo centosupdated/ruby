@@ -1,7 +1,7 @@
 %global major_version 2
 %global minor_version 0
 %global teeny_version 0
-%global patch_level 598
+%global patch_level 648
 
 %global major_minor_version %{major_version}.%{minor_version}
 
@@ -26,10 +26,10 @@
 %endif
 
 
-%global release 25
+%global release 29
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
-%global rubygems_version 2.0.14
+%global rubygems_version 2.0.14.1
 
 # The RubyGems library has to stay out of Ruby directory three, since the
 # RubyGems should be share by all Ruby implementations.
@@ -79,6 +79,10 @@ Source6: abrt_prelude.rb
 # https://fedorahosted.org/fpc/ticket/312
 # https://bugzilla.redhat.com/show_bug.cgi?id=977941
 Source7: config.h
+# ABRT hoook test case.
+Source8: test_abrt.rb
+# SystemTap tests.
+Source9: test_systemtap.rb
 
 
 # Include the constants defined in macros files.
@@ -149,18 +153,44 @@ Patch16: ruby-2.0.0-p195-aarch64.patch
 # in support for ABRT.
 # http://bugs.ruby-lang.org/issues/8566
 Patch17: ruby-2.1.0-Allow-to-specify-additional-preludes-by-configuratio.patch
-# Fixes issues with DESTDIR.
-# https://bugs.ruby-lang.org/issues/8115
-Patch18: ruby-2.0.0-p247-Revert-mkmf.rb-prefix-install_dirs-only-with-DESTDIR.patch
-# Fix FTBFS due to a support for RFC 5649 in OpenSSL
-# https://bugs.ruby-lang.org/issues/10229
-Patch23: ruby-openssl-wrap-cipher-fix.patch
 # CVE-2014-4975: Fix off-by-one stack-based buffer overflow in the encodes() function
 # https://bugs.ruby-lang.org/issues/10019
 Patch24: ruby-2.1.0-CVE-2014-4975-fix-buffer-overru-by-tail_lf.patch
-# DNS Resolv broken when resolv.conf has option ndots > 1
-# https://bugzilla.redhat.com/show_bug.cgi?id=1200419
-Patch25: ruby-2.0.0-p607-DNS-Resolv-fall-back-if-canonicalization-fails.patch
+# Remove tests depending on europe/moscow to avoid failures due to tzdata change
+# https://github.com/eggert/tz/commit/8ee11a301cf173afb0c76e0315b9f9ec8ebb9d95
+Patch26: ruby-2.3.1-remove-tests-depending-on-europe-moscow.patch
+# Raise an Error on a unterminated heredoc
+# https://github.com/rdoc/rdoc/commit/f4f5b94285aa9b20cacf78bda61450e17be63a22
+Patch27: rubygem-rdoc-4.0.1-unterminated-heredoc.patch
+# Fix tk extconf not to include -rpath
+# - p24 is upstream revision
+# - p25 is my fix for the revision (otherwise tcl/tk won't build)
+# https://bugs.ruby-lang.org/issues/9386
+Patch28: ruby-trunk-tk-rpath-fix.patch
+Patch29: ruby-trunk-tk-extconf-fix.patch
+# Fix test_execute_default_gem(TestGemCommandsContentsCommand) test error.
+# https://github.com/rubygems/rubygems/commit/6b8681421b516be1244e17618507811923b1bb3b
+Patch30: rubygems-2.1.0-Fix-test-failure-when-ruby-is-not-yet-installed.patch
+# Fix "dh key too small" error of OpenSSL 1.0.2c+.
+# https://github.com/rubygems/rubygems/issues/1289
+# https://github.com/ruby/ruby/commit/6398515adfc86813686605019a3e22d49cd95517
+Patch31: ruby-2.3.0-test_gem_remote_fetcher.rb-get-rid-of-errors.patch
+# Fix significant hash table performance slowdown on ppc64le
+# https://bugzilla.redhat.com/show_bug.cgi?id=1163032
+# https://github.com/ruby/ruby/commit/59ed302965c5e38526ad33b13d8361859c5e7726
+Patch32: ruby-2.1.0-fix-hash-table-performance-slowdown-on-ppc64le.patch
+# Support in no_proxy for domain names with whitespaces and leading dots
+# https://bugzilla.redhat.com/show_bug.cgi?id=1300433
+# https://github.com/ruby/ruby/commit/423d042371d0402071c309dc403ea2701600a98b
+Patch33: ruby-2.4.0-no_proxy-with-whitespaces-and-leading-dots.patch
+# Fix missing declaration of 'rb_frame_last_func'
+# https://github.com/ruby/ruby/commit/428791543be9e13af9426970f5796f3157dd30a0
+Patch34: ruby-2.2.0-fix-missing-declaration-of-rb_frame_last_func.patch
+# Fix hostname size limit
+# https://bugs.ruby-lang.org/issues/11877
+# https://bugzilla.redhat.com/show_bug.cgi?id=1343945
+Patch35: ruby-2.1.0-fix-hostname-size-limit.patch
+
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
 # Make the bigdecimal gem a runtime dependency of Ruby to avoid problems
@@ -426,10 +456,17 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch14 -p1
 %patch16 -p1
 %patch17 -p1
-%patch18 -p1
-%patch23 -p1
 %patch24
-%patch25 -p1
+%patch26 -p1
+%patch27 -p1
+%patch28 -p1
+%patch29 -p1
+%patch30 -p1
+%patch31 -p1
+%patch32 -p1
+%patch33 -p1
+%patch34 -p1
+%patch35 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -584,6 +621,9 @@ sed -e "s|@LIBRARY_PATH@|%{tapset_libdir}/libruby.so.%{ruby_version}|" \
 sed -i -r "s|( \*.*\*)\/(.*)|\1\\\/\2|" %{buildroot}%{tapset_dir}/libruby.so.%{ruby_version}.stp
 
 %check
+# Check RubyGems version correctness.
+[ "`make runruby TESTRUN_SCRIPT='bin/gem -v' | tail -1`" == '%{rubygems_version}' ]
+
 DISABLE_TESTS=""
 
 %ifarch armv7l armv7hl armv7hnl
@@ -596,6 +636,17 @@ DISABLE_TESTS="-x test_dl2.rb $DISABLE_TESTS"
 # when abrt.rb cannot be required (seems to be easier way then customizing
 # the test suite).
 touch abrt.rb
+
+# Check if abrt hook is required (RubyGems are disabled by default when using
+# runruby, so re-enable them).
+make runruby TESTRUN_SCRIPT="--enable-gems %{SOURCE8}"
+
+# Check if systemtap is supported.
+make runruby TESTRUN_SCRIPT=%{SOURCE9}
+
+# Tests fail without installed Ruby, possibly due to build with prefix.
+# https://bugs.ruby-lang.org/issues/11434
+sed -i "/test_try_/ a\      return;" test/mkmf/test_flags.rb
 
 # Allow MD5 in OpenSSL.
 # https://bugs.ruby-lang.org/issues/9154
@@ -893,6 +944,34 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
+* Wed Jun 08 2016 Pavel Valena <pvalena@redhat.com> - 2.0.0.648-29
+- Fix hostname size limit
+  Resolves: rhbz#1343945
+
+* Mon Jun 06 2016 Pavel Valena <pvalena@redhat.com> - 2.0.0.648-28
+- Fix missing declaration of 'rb_frame_last_func'
+  Related: rhbz#1197720
+
+* Fri Jun 03 2016 Pavel Valena <pvalena@redhat.com> - 2.0.0.648-27
+- Apply previously unapplied patch #14
+  Related: rhbz#1197720
+
+* Mon May 09 2016 Pavel Valena <pvalena@redhat.com> - 2.0.0.648-26
+- Rebase to Ruby 2.0.0-p648
+  Resolves: rhbz#1197720, rhbz#1298282, rhbz#1258863
+  * Remove Patch18: ruby-2.0.0-p247-Revert-mkmf.rb-prefix-install_dirs-only-
+      with-DESTDIR.patch; subsumed
+  * Remove Patch23: ruby-openssl-wrap-cipher-fix.patch; subsumed
+  * Remove Patch25: ruby-2.0.0-p607-DNS-Resolv-fall-back-if-canonicalization-
+      fails.patch; subsumed
+- Remove tests depending on europe/moscow to avoid failures due to tzdata change
+  https://github.com/eggert/tz/commit/8ee11a301cf173afb0c76e0315b9f9ec8ebb9d95
+- Add checks for systemtap, abrt hook and rubygems version
+- Fix significant hash table performance slowdown on ppc64le
+  Resolves: rhbz#1163032
+- Support in no_proxy for domain names with whitespaces and leading dots
+  Resolves: rhbz#1300433
+
 * Mon Apr 27 2015 Vít Ondruch <vondruch@redhat.com> - 2.0.0.598-25
 - Fix broken DNS Resolv when resolv.conf has option ndots > 1.
   Resolves: rhbz#1200419
