@@ -26,7 +26,7 @@
 %endif
 
 
-%global release 29
+%global release 30
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 %global rubygems_version 2.0.14.1
@@ -190,6 +190,13 @@ Patch34: ruby-2.2.0-fix-missing-declaration-of-rb_frame_last_func.patch
 # https://bugs.ruby-lang.org/issues/11877
 # https://bugzilla.redhat.com/show_bug.cgi?id=1343945
 Patch35: ruby-2.1.0-fix-hostname-size-limit.patch
+# Fix test_npn_protocol_selection_ary and test_npn_protocol_selection_enum
+# failures with newest openssl.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1416123
+# https://bugs.ruby-lang.org/issues/11369
+Patch36: ruby-2.2.4-check-length-of-selected-NPN-protocol.patch
+# https://bugs.ruby-lang.org/issues/11810
+Patch37: ruby-2.2.6-fix-parsing-protocol-list.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
@@ -467,6 +474,8 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch33 -p1
 %patch34 -p1
 %patch35 -p1
+%patch36 -p1
+%patch37 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -577,6 +586,9 @@ mkdir -p %{buildroot}%{_libdir}/gems/%{name}/json-%{json_version}/lib
 mv %{buildroot}%{ruby_libdir}/json* %{buildroot}%{gem_dir}/gems/json-%{json_version}/lib
 mv %{buildroot}%{ruby_libarchdir}/json/ %{buildroot}%{_libdir}/gems/%{name}/json-%{json_version}/lib/
 mv %{buildroot}%{gem_dir}/specifications/default/json-%{json_version}.gemspec %{buildroot}%{gem_dir}/specifications
+ln -s %{gem_dir}/gems/json-%{json_version}/lib/json.rb %{buildroot}%{ruby_libdir}/json.rb
+ln -s %{gem_dir}/gems/json-%{json_version}/lib/json %{buildroot}%{ruby_libdir}/json
+ln -s %{_libdir}/gems/%{name}/json-%{json_version}/lib/json/ %{buildroot}%{ruby_libarchdir}/json
 
 mkdir -p %{buildroot}%{gem_dir}/gems/minitest-%{minitest_version}/lib
 mv %{buildroot}%{ruby_libdir}/minitest %{buildroot}%{gem_dir}/gems/minitest-%{minitest_version}/lib
@@ -647,6 +659,12 @@ make runruby TESTRUN_SCRIPT=%{SOURCE9}
 # Tests fail without installed Ruby, possibly due to build with prefix.
 # https://bugs.ruby-lang.org/issues/11434
 sed -i "/test_try_/ a\      return;" test/mkmf/test_flags.rb
+
+# Recent glibc seqfaults when executed with LD_PRELOAD => hardcode
+# the check result for now.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1428369#c6
+sed -i '/combination(STRINGS, STRINGS) {|str, salt|/i\    strict_crypt = true' \
+  test/ruby/test_m17n_comb.rb
 
 # Allow MD5 in OpenSSL.
 # https://bugs.ruby-lang.org/issues/9154
@@ -918,6 +936,8 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{gem_dir}/specifications/io-console-%{io_console_version}.gemspec
 
 %files -n rubygem-json
+%{ruby_libdir}/json*
+%{ruby_libarchdir}/json*
 %{_libdir}/gems/%{name}/json-%{json_version}
 %{gem_dir}/gems/json-%{json_version}
 %{gem_dir}/specifications/json-%{json_version}.gemspec
@@ -944,6 +964,16 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
+* Wed Mar 01 2017 Vít Ondruch <vondruch@redhat.com> - 2.0.0.648-30
+- Fix test_npn_protocol_selection_ary and test_npn_protocol_selection_enum
+  failures with newest openssl.
+  Resolves: rhbz#1416123
+- Add gemspec_add_dep and gemspec_remove_dep macros.
+- Extend 'gem_' macros for pre-release version support.
+  Resolves: rhbz#1397390
+- Make symlinks for json gem.
+  Resolves: rhbz#1308992
+
 * Wed Jun 08 2016 Pavel Valena <pvalena@redhat.com> - 2.0.0.648-29
 - Fix hostname size limit
   Resolves: rhbz#1343945
