@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 103
+%global release 104
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory three, since the
@@ -154,6 +154,10 @@ Patch25: ruby-2.6.0-Update-for-tzdata-2018f.patch
 # https://bugs.ruby-lang.org/issues/15502
 # https://github.com/ruby/ruby/commit/6f9b40ea53d8f3fb2a5b1c7ac55c207d42c77ef4
 Patch11: ruby-2.6.0-Try-to-update-cert.patch
+# CVE-2019-8324: Installing a malicious gem may lead to arbitrary code execution
+# https://bugzilla.redhat.com/show_bug.cgi?id=1692520
+# https://github.com/rubygems/rubygems/commit/8e61a52f49c9530706cd73d2f1edc10f097e591f
+Patch26: ruby-2.5.4-fix-malicious-gem-to-lead-to-arbitrary-code-execution.patch
 
 # Fix some OpenSSL 1.1.1 test failures.
 # https://github.com/ruby/ruby/commit/1dfc377ae3b174b043d3f0ed36de57b0296b34d0
@@ -555,6 +559,7 @@ rm -rf ext/fiddle/libffi*
 %patch23 -p1
 %patch24 -p1
 %patch25 -p1
+%patch26 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -1105,6 +1110,10 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
+* Tue May 07 2019 Jun Aruga <jaruga@redhat.com> - 2.5.3-104
+- Prohibit arbitrary code execution when installing a malicious gem.
+  Resolves: CVE-2019-8324
+
 * Fri Jan 11 2019 Jun Aruga <jaruga@redhat.com> - 2.5.3-103
 - Refresh expired certificates to fix FTBFS.
 
