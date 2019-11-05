@@ -1,6 +1,6 @@
 %global major_version 2
 %global minor_version 5
-%global teeny_version 3
+%global teeny_version 5
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -21,15 +21,16 @@
 %endif
 
 
-%global release 104
+%global release 105
+
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
-# The RubyGems library has to stay out of Ruby directory three, since the
+# The RubyGems library has to stay out of Ruby directory tree, since the
 # RubyGems should be share by all Ruby implementations.
 %global rubygems_dir %{_datadir}/rubygems
 
 # Bundled libraries versions
-%global rubygems_version 2.7.6
+%global rubygems_version 2.7.6.2
 %global molinillo_version 0.5.7
 
 # TODO: The IRB has strange versioning. Keep the Ruby's versioning ATM.
@@ -147,27 +148,31 @@ Patch20: ruby-2.6.0-rdoc-6.0.1-fix-template-typo.patch
 # Properly harden package using -fstack-protector-strong.
 # https://bugs.ruby-lang.org/issues/15053
 Patch24: ruby-2.6.0-configure-fstack-protector-strong.patch
-# Fix Tokyo TZ tests.
-# https://github.com/ruby/ruby/commit/e71ca6cdcf108e6a2fa47ec9fadefe7554717908
-Patch25: ruby-2.6.0-Update-for-tzdata-2018f.patch
-# Refresh expired certificates.
-# https://bugs.ruby-lang.org/issues/15502
-# https://github.com/ruby/ruby/commit/6f9b40ea53d8f3fb2a5b1c7ac55c207d42c77ef4
-Patch11: ruby-2.6.0-Try-to-update-cert.patch
-# CVE-2019-8324: Installing a malicious gem may lead to arbitrary code execution
-# https://bugzilla.redhat.com/show_bug.cgi?id=1692520
-# https://github.com/rubygems/rubygems/commit/8e61a52f49c9530706cd73d2f1edc10f097e591f
-Patch26: ruby-2.5.4-fix-malicious-gem-to-lead-to-arbitrary-code-execution.patch
+# Fix CovScan issues.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1628592
+# https://bugs.ruby-lang.org/issues/15116
+# https://github.com/ruby/ruby/commit/893949167bdb911c7db9fd59de85f288c09741e1
+Patch25: ruby-2.6.0-Fix-issues-detected-by-code-analysis-tool.patch
 
-# Fix some OpenSSL 1.1.1 test failures.
-# https://github.com/ruby/ruby/commit/1dfc377ae3b174b043d3f0ed36de57b0296b34d0
-Patch19: ruby-2.6.0-net-http-net-ftp-fix-session-resumption-with-TLS-1.3.patch
 # Add support for .include directive used by OpenSSL config files.
 # https://github.com/ruby/openssl/pull/216
 Patch22: ruby-2.6.0-config-support-include-directive.patch
 # Use larger keys to prevent test failures.
 # https://github.com/ruby/openssl/pull/217
 Patch23: ruby-2.6.0-use-larger-keys-for-SSL-tests.patch
+
+# Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1727832
+# https://bugzilla.redhat.com/show_bug.cgi?id=1721569
+# https://github.com/ruby/fiddle/pull/20
+Patch26: ruby-2.6.3-fiddle-1.0.0-ffi-closure-alloc-default.patch
+# Fix rdoc gzipped javascript pages are not the same across multilib.
+# https://github.com/ruby/ruby/commit/98c7058bf7b3eab91c62a77cb10b09f6c8ed368e
+# https://github.com/ruby/rdoc/commit/524a8ffc7efbc10b09234f7ac3f81d30a3f9f65c
+# https://github.com/ruby/rdoc/commit/2df261bb8a9336438508bba94e22e0f968f88983
+# https://github.com/ruby/rdoc/commit/8e1916b89ef1d50930c2c863119ddb6ce6c796ed
+# https://github.com/ruby/rdoc/commit/5a8dc7ce883b24539918c75a460a740943c46970
+Patch27: ruby-2.6.0-rdoc-6.0.2-fix-different-js-gz-pages-across-multilib.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -193,6 +198,7 @@ BuildRequires: procps
 %{?with_hardening_test:BuildRequires: %{_bindir}/checksec}
 BuildRequires: multilib-rpm-config
 BuildRequires: gcc
+BuildRequires: zlib-devel
 
 # This package provides %%{_bindir}/ruby-mri therefore it is marked by this
 # virtual provide. It can be installed as dependency of rubypick.
@@ -550,16 +556,24 @@ rm -rf ext/fiddle/libffi*
 %patch7 -p1
 %patch9 -p1
 %patch10 -p1
-%patch11 -p1
 %patch15 -p1
 %patch16 -p1
-%patch19 -p1
+
+# Preserve rdoc's js file timestamp modified by patch command
+# for reproducible build. It is used as generated js.gz file's metadata.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1719647
+# https://github.com/junaruga/rdoc/blob/v6.0.2/lib/rdoc/generator/json_index.rb#L199
+# https://github.com/rpm-software-management/rpm/issues/788
+ORIG_EPOCH=$(stat --printf='%y' lib/rdoc/generator/template/json_index/js/navigation.js)
 %patch20 -p1
+touch -d "${ORIG_EPOCH}" lib/rdoc/generator/template/json_index/js/navigation.js
+
 %patch22 -p1
 %patch23 -p1
 %patch24 -p1
 %patch25 -p1
 %patch26 -p1
+%patch27 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -719,12 +733,14 @@ sed -i '/^end$/ i\
 # Move man pages into proper location
 mv %{buildroot}%{gem_dir}/gems/rake-%{rake_version}/doc/rake.1 %{buildroot}%{_mandir}/man1
 
+%if %{with systemtap}
 # Install a tapset and fix up the path to the library.
 mkdir -p %{buildroot}%{tapset_dir}
 sed -e "s|@LIBRARY_PATH@|%{tapset_libdir}/libruby.so.%{major_minor_version}|" \
   %{SOURCE2} > %{buildroot}%{tapset_dir}/libruby.so.%{major_minor_version}.stp
 # Escape '*/' in comment.
 sed -i -r "s|( \*.*\*)\/(.*)|\1\\\/\2|" %{buildroot}%{tapset_dir}/libruby.so.%{major_minor_version}.stp
+%endif
 
 # Prepare -doc subpackage file lists.
 find doc -maxdepth 1 -type f ! -name '.*' ! -name '*.ja*' > .ruby-doc.en
@@ -963,7 +979,7 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{ruby_libarchdir}/syslog.so
 %{ruby_libarchdir}/zlib.so
 
-%{tapset_root}
+%{?with_systemtap:%{tapset_root}}
 
 %files -n rubygems
 %{_bindir}/gem
@@ -1033,7 +1049,7 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %files doc -f .ruby-doc.en -f .ruby-doc.ja
 %doc README.md
 %doc ChangeLog
-%doc ruby-exercise.stp
+%{?with_systemtap:%doc ruby-exercise.stp}
 %{_datadir}/ri
 
 %files -n rubygem-bigdecimal
@@ -1110,9 +1126,25 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
-* Tue May 07 2019 Jun Aruga <jaruga@redhat.com> - 2.5.3-104
-- Prohibit arbitrary code execution when installing a malicious gem.
-  Resolves: CVE-2019-8324
+* Thu Jul 04 2019 Jun Aruga <jaruga@redhat.com> - 2.5.5-105
+- Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
+  Resolves: rhbz#1727832
+- Properly support %%prerelease in %%gemspec_ macros.
+  Related: rhbz#1688758
+- Fix rdoc gzipped javascript pages are not the same across multilib.
+  Resolves: rhbz#1719647
+
+* Wed Apr 17 2019 Vít Ondruch <vondruch@redhat.com> - 2.5.5-104
+- Update to Ruby 2.5.5.
+  * Remove Patch25: ruby-2.6.0-Update-for-tzdata-2018f.patch; subsumed
+  * Remove Patch11: ruby-2.6.0-Try-to-update-cert.patch; subsumed
+  * Remove Patch19: ruby-2.6.0-net-http-net-ftp-fix-session-resumption-with
+      -TLS-1.3.patch; subsumed
+  Resolves: rhbz#1688758
+- Don't ship .stp files when SystemTap support is disabled.
+  Related: rhbz#1657915
+- Fix CovScan issues.
+  Resolves: rhbz#1628592
 
 * Fri Jan 11 2019 Jun Aruga <jaruga@redhat.com> - 2.5.3-103
 - Refresh expired certificates to fix FTBFS.
