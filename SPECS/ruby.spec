@@ -790,8 +790,12 @@ DISABLE_TESTS=""
 
 # SIGSEV handler does not provide correct output on AArch64.
 # https://bugs.ruby-lang.org/issues/13758
-%ifarch aarch64
+%ifarch aarch64 %{arm}
 DISABLE_TESTS="$DISABLE_TESTS -n !/test_segv_\(setproctitle\|test\|loaded_features\)/"
+%endif
+
+%ifarch %{arm}
+DISABLE_TESTS="$DISABLE_TESTS -n !/test_bug_reporter_add/"
 %endif
 
 # Disable failing TestResolvMDNS#test_mdns_each_address test,
