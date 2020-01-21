@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 105
+%global release 106
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -153,6 +153,18 @@ Patch22: ruby-2.6.0-config-support-include-directive.patch
 # Use larger keys to prevent test failures.
 # https://github.com/ruby/openssl/pull/217
 Patch23: ruby-2.6.0-use-larger-keys-for-SSL-tests.patch
+
+# IO.select on all platforms to wait for input with recvfrom_nonblock
+# and accept_nonblock
+# https://bugzilla.redhat.com/show_bug.cgi?id=1719743
+# https://github.com/ruby/ruby/commit/920b924e5652884064a9529ffbd80d458a46fbc6
+# https://github.com/ruby/ruby/commit/c1f0daeb6ac5c5414c9a4a58bb778a118006ae1f
+Patch24: ruby-2.7.0-preview1-IO.select-on-all-platforms-to-wait-for-input-with-recvfr.patch
+# Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1727832
+# https://bugzilla.redhat.com/show_bug.cgi?id=1721569
+# https://github.com/ruby/fiddle/pull/20
+Patch25: ruby-2.6.3-fiddle-1.0.0-ffi-closure-alloc-default.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -546,6 +558,8 @@ rm -rf ext/fiddle/libffi*
 %patch12 -p1
 %patch22 -p1
 %patch23 -p1
+%patch24 -p1
+%patch25 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -557,17 +571,6 @@ cp -a %{SOURCE6} .
 
 %build
 autoconf
-
-# Overide CFLAGS to avoid below error on aarch64,
-# removing "-specs=/usr/lib/rpm/redhat/redhat-annobin-cc1" option.
-# rpm 4.14.2 is used on rhel-8.1.0.
-# https://src.osci.redhat.com/rpms/rpm/blob/rhel-8.1.0/f/rpm.spec#_31
-# https://github.com/rpm-software-management/rpm/blob/rpm-4.14.2-release/macros.in#L1008
-# gcc failed with "annobin: conftest.c: ICE: Should be 64-bit target"
-# https://bugzilla.redhat.com/show_bug.cgi?id=1720179
-%ifarch aarch64
-%define optflags -O2 -g -pipe -Wall -Werror=format-security -Wp,-D_FORTIFY_SOURCE=2 -Wp,-D_GLIBCXX_ASSERTIONS -fexceptions -fstack-protector-strong -grecord-gcc-switches -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fasynchronous-unwind-tables -fstack-clash-protection
-%endif
 
 %configure \
         --with-rubylibprefix='%{ruby_libdir}' \
@@ -847,13 +850,6 @@ DISABLE_TESTS="$DISABLE_TESTS -n !/test_segv_\(setproctitle\|test\|loaded_featur
 # which fails on Koji.
 # https://bugs.ruby-lang.org/issues/14175
 sed -i '/def test_mdns_each_address$/,/^  end$/ s/^/#/' test/resolv/test_mdns.rb
-
-# Skip random failed UDPSocket#recvfrom_nonblock tests
-# https://bugzilla.redhat.com/show_bug.cgi?id=1719743
-sed -i "/^        describe 'with data available' do$/,/^        end$/ s/^/#/" \
-  spec/ruby/library/socket/udpsocket/recvfrom_nonblock_spec.rb
-sed -i "/^      describe 'with data available' do$/,/^      end$/ s/^/#/" \
-  spec/ruby/library/socket/socket/recvfrom_nonblock_spec.rb
 
 # RHEL8 is using stronger crypto policies then Fedora ATM and upstream does
 # not support them yet. Disable the RHEL8 configuration for the moment.
@@ -1204,6 +1200,12 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{_mandir}/man5/gemfile.5*
 
 %changelog
+* Thu Jul 04 2019 Jun Aruga <jaruga@redhat.com> - 2.6.3-106
+- Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
+  Resolves: rhbz#1727832
+- Properly support %%prerelease in %%gemspec_ macros.
+  Related: rhbz#1672575
+
 * Tue Jun 11 2019 Jun Aruga <jaruga@redhat.com> - 2.6.3-105
 - Update to Ruby 2.6.3 by merging Fedora master branch (commit: 1cc2a49)
   * Properly generate "ruby(rubygems)" versioned dependencies.
