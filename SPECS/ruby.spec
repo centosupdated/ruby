@@ -21,7 +21,8 @@
 %endif
 
 
-%global release 104
+%global release 105
+
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -159,6 +160,19 @@ Patch22: ruby-2.6.0-config-support-include-directive.patch
 # Use larger keys to prevent test failures.
 # https://github.com/ruby/openssl/pull/217
 Patch23: ruby-2.6.0-use-larger-keys-for-SSL-tests.patch
+
+# Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1727832
+# https://bugzilla.redhat.com/show_bug.cgi?id=1721569
+# https://github.com/ruby/fiddle/pull/20
+Patch26: ruby-2.6.3-fiddle-1.0.0-ffi-closure-alloc-default.patch
+# Fix rdoc gzipped javascript pages are not the same across multilib.
+# https://github.com/ruby/ruby/commit/98c7058bf7b3eab91c62a77cb10b09f6c8ed368e
+# https://github.com/ruby/rdoc/commit/524a8ffc7efbc10b09234f7ac3f81d30a3f9f65c
+# https://github.com/ruby/rdoc/commit/2df261bb8a9336438508bba94e22e0f968f88983
+# https://github.com/ruby/rdoc/commit/8e1916b89ef1d50930c2c863119ddb6ce6c796ed
+# https://github.com/ruby/rdoc/commit/5a8dc7ce883b24539918c75a460a740943c46970
+Patch27: ruby-2.6.0-rdoc-6.0.2-fix-different-js-gz-pages-across-multilib.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -544,11 +558,22 @@ rm -rf ext/fiddle/libffi*
 %patch10 -p1
 %patch15 -p1
 %patch16 -p1
+
+# Preserve rdoc's js file timestamp modified by patch command
+# for reproducible build. It is used as generated js.gz file's metadata.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1719647
+# https://github.com/junaruga/rdoc/blob/v6.0.2/lib/rdoc/generator/json_index.rb#L199
+# https://github.com/rpm-software-management/rpm/issues/788
+ORIG_EPOCH=$(stat --printf='%y' lib/rdoc/generator/template/json_index/js/navigation.js)
 %patch20 -p1
+touch -d "${ORIG_EPOCH}" lib/rdoc/generator/template/json_index/js/navigation.js
+
 %patch22 -p1
 %patch23 -p1
 %patch24 -p1
 %patch25 -p1
+%patch26 -p1
+%patch27 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -1101,6 +1126,14 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
+* Thu Jul 04 2019 Jun Aruga <jaruga@redhat.com> - 2.5.5-105
+- Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
+  Resolves: rhbz#1727832
+- Properly support %%prerelease in %%gemspec_ macros.
+  Related: rhbz#1688758
+- Fix rdoc gzipped javascript pages are not the same across multilib.
+  Resolves: rhbz#1719647
+
 * Wed Apr 17 2019 Vít Ondruch <vondruch@redhat.com> - 2.5.5-104
 - Update to Ruby 2.5.5.
   * Remove Patch25: ruby-2.6.0-Update-for-tzdata-2018f.patch; subsumed
