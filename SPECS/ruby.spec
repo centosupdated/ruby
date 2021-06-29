@@ -1,6 +1,6 @@
 %global major_version 2
 %global minor_version 5
-%global teeny_version 5
+%global teeny_version 9
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 106
+%global release 107
 
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
@@ -30,7 +30,7 @@
 %global rubygems_dir %{_datadir}/rubygems
 
 # Bundled libraries versions
-%global rubygems_version 2.7.6.2
+%global rubygems_version 2.7.6.3
 %global molinillo_version 0.5.7
 
 # TODO: The IRB has strange versioning. Keep the Ruby's versioning ATM.
@@ -46,8 +46,8 @@
 %global openssl_version 2.1.2
 %global power_assert_version 1.1.1
 %global psych_version 3.0.2
-%global rake_version 12.3.0
-%global rdoc_version 6.0.1
+%global rake_version 12.3.3
+%global rdoc_version 6.0.1.1
 %global test_unit_version 3.2.7
 %global xmlrpc_version 0.3.0
 
@@ -143,8 +143,6 @@ Patch15: ruby-2.6.0-library-options-to-MAINLIBS.patch
 # Do not require C++ compiler.
 # https://github.com/rubygems/rubygems/pull/2367
 Patch16: ruby-2.5.1-Avoid-need-of-C++-compiler-to-pass-the-test-suite.patch
-# https://github.com/ruby/rdoc/commit/d05e6269d4a4dfd701f5ddb3ae34306cba891511
-Patch20: ruby-2.6.0-rdoc-6.0.1-fix-template-typo.patch
 # Properly harden package using -fstack-protector-strong.
 # https://bugs.ruby-lang.org/issues/15053
 Patch24: ruby-2.6.0-configure-fstack-protector-strong.patch
@@ -173,6 +171,13 @@ Patch26: ruby-2.6.3-fiddle-1.0.0-ffi-closure-alloc-default.patch
 # https://github.com/ruby/rdoc/commit/8e1916b89ef1d50930c2c863119ddb6ce6c796ed
 # https://github.com/ruby/rdoc/commit/5a8dc7ce883b24539918c75a460a740943c46970
 Patch27: ruby-2.6.0-rdoc-6.0.2-fix-different-js-gz-pages-across-multilib.patch
+# Revert: Stop the error due to openssl 1.1.1h, which causes an error in Ruby 2.5.
+# https://github.com/ruby/ruby/commit/93e6364a848f00b34647b13063dceb854dfaa11e.
+Patch28: ruby-2.5.9-revert-stop-the-error-due-to-openssl-1-1-1h.patch
+# Resolv::DNS: timeouts if multiple IPv6 name servers are given and address
+# contains leading zero
+# https://bugzilla.redhat.com/show_bug.cgi?id=1955010
+Patch29: ruby-3.0.0-Convert-ip-addresses-to-canonical-form.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -548,8 +553,7 @@ rm -rf ext/fiddle/libffi*
 
 # Remove file with non-commercial license
 # https://bugzilla.redhat.com/show_bug.cgi?id=1846113
-rm -f gems/did_you_mean-1.2.0/evaluation/incorrect_words.yaml
-sed -i 's/"evaluation\/incorrect_words.yaml", //' \
+sed -i 's/"evaluation\/incorrect_words.yaml"\.freeze, //' \
   gems/did_you_mean-1.2.0/did_you_mean.gemspec
 
 
@@ -565,22 +569,14 @@ sed -i 's/"evaluation\/incorrect_words.yaml", //' \
 %patch10 -p1
 %patch15 -p1
 %patch16 -p1
-
-# Preserve rdoc's js file timestamp modified by patch command
-# for reproducible build. It is used as generated js.gz file's metadata.
-# https://bugzilla.redhat.com/show_bug.cgi?id=1719647
-# https://github.com/junaruga/rdoc/blob/v6.0.2/lib/rdoc/generator/json_index.rb#L199
-# https://github.com/rpm-software-management/rpm/issues/788
-ORIG_EPOCH=$(stat --printf='%y' lib/rdoc/generator/template/json_index/js/navigation.js)
-%patch20 -p1
-touch -d "${ORIG_EPOCH}" lib/rdoc/generator/template/json_index/js/navigation.js
-
 %patch22 -p1
 %patch23 -p1
 %patch24 -p1
 %patch25 -p1
 %patch26 -p1
 %patch27 -p1
+%patch28 -p1 -R
+%patch29 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -634,13 +630,13 @@ make install DESTDIR=%{buildroot}
 sed -i 's/Version: \${ruby_version}/Version: %{ruby_version}/' %{buildroot}%{_libdir}/pkgconfig/%{name}.pc
 
 # Kill bundled certificates, as they should be part of ca-certificates.
+# This can fail because certificates can be in the same directory.
 for cert in \
-  rubygems.global.ssl.fastly.net/DigiCertHighAssuranceEVRootCA.pem \
-  rubygems.org/AddTrustExternalCARoot.pem \
-  index.rubygems.org/GlobalSignRootCA.pem
+  rubygems.org/GlobalSignRootCA.pem \
+  rubygems.org/GlobalSignRootCA_R3.pem
 do
-  rm %{buildroot}%{rubygems_dir}/rubygems/ssl_certs/$cert
-  rm -r $(dirname %{buildroot}%{rubygems_dir}/rubygems/ssl_certs/$cert)
+  rm %{buildroot}%{rubygems_dir}/rubygems/ssl_certs/$cert ||:
+  rm -r $(dirname %{buildroot}%{rubygems_dir}/rubygems/ssl_certs/$cert) ||:
 done
 # Ensure there is not forgotten any certificate.
 test ! "$(ls -A  %{buildroot}%{rubygems_dir}/rubygems/ssl_certs/ 2>/dev/null)"
@@ -1024,7 +1020,7 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/default/sdbm-1.0.0.gemspec
 %{gem_dir}/specifications/default/stringio-0.0.1.gemspec
 %{gem_dir}/specifications/default/strscan-1.0.0.gemspec
-%{gem_dir}/specifications/default/webrick-1.4.2.gemspec
+%{gem_dir}/specifications/default/webrick-1.4.2.1.gemspec
 %{gem_dir}/specifications/default/zlib-1.0.0.gemspec
 
 %files -n rubygems-devel
@@ -1133,6 +1129,14 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
+* Mon Apr 19 2021 Pavel Valena <pvalena@redhat.com> - 2.5.9-107
+- Update to Ruby 2.5.9.
+  * Remove Patch20: ruby-2.6.0-rdoc-6.0.1-fix-template-typo.patch; subsumed
+  Resolves: rhbz#1952626
+- Resolv::DNS: timeouts if multiple IPv6 name servers are given and address
+  contains leading zero
+  Resolves: rhbz#1955010
+
 * Mon Jun 22 2020 Pavel Valena <pvalena@redhat.com> - 2.5.5-106
 - Remove file with non-commercial license from did_you_mean gem.
   Resolves: rhbz#1846113
