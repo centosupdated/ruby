@@ -80,6 +80,8 @@
 %bcond_without hardening_test
 %endif
 
+%bcond_with tests
+
 # LTO appears to cause some issue to SEGV handler.
 # https://bugs.ruby-lang.org/issues/17052
 %define _lto_cflags %{nil}
@@ -775,6 +777,7 @@ sed -i 's/^/%lang(ja) /' .ruby-doc.ja
 rm -rf %{buildroot}%{gem_dir}/gems/rake-%{rake_version}/.github
 
 %check
+%if %{with tests}
 %if 0%{?with_hardening_test}
 # Check Ruby hardening.
 checksec --file=libruby.so.%{ruby_version} | \
@@ -865,6 +868,8 @@ MSPECOPTS=""
 # https://bugs.ruby-lang.org/issues/16921
 %{?test_timeout_scale:RUBY_TEST_TIMEOUT_SCALE="%{test_timeout_scale}"} \
   make check TESTS="-v $DISABLE_TESTS" MSPECOPT="-fs $MSPECOPTS"
+
+%endif
 
 %files
 %license BSDL
