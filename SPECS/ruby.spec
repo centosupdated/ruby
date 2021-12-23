@@ -1,6 +1,6 @@
 %global major_version 2
 %global minor_version 6
-%global teeny_version 7
+%global teeny_version 9
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 107
+%global release 108
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -49,7 +49,7 @@
 %global power_assert_version 1.1.3
 %global psych_version 3.1.0
 %global rake_version 12.3.3
-%global rdoc_version 6.1.2
+%global rdoc_version 6.1.2.1
 %global test_unit_version 3.2.9
 %global xmlrpc_version 0.3.0
 
@@ -70,6 +70,8 @@
 %bcond_without gmp
 %bcond_without hostname
 %bcond_without systemtap
+# Enable the tests requiring internet when building on local.
+%bcond_with bundler_tests
 
 %if 0%{?fedora}
 %bcond_without hardening_test
@@ -167,6 +169,16 @@ Patch26: ruby-3.0.0-Convert-ip-addresses-to-canonical-form.patch
 # https://bugzilla.redhat.com/show_bug.cgi?id=1651826
 # https://github.com/rubygems/bundler/pull/7416
 Patch27: rubygem-bundler-2.1.0-dont-use-insecure-temporary-directory-as-home-directory.patch
+# Update the location of bundler gemspec to fix `make test-bundler`.
+# https://github.com/ruby/ruby/commit/8cca079d3be8d07c261baea72529628469938245
+Patch28: ruby-2.7.0-update-location-of-bundler-gemspec.patch
+# Use ENV["BUNDLE_GEM"] instead of gem command to fix `make test-bundler`.
+# https://github.com/rubygems/rubygems/commit/a30484bc3103d0f7eb048d2536436a0424c1d695
+# https://github.com/ruby/ruby/commit/68ddd4d300e9a88737c4f37af74e1a0312949b2f
+Patch29: ruby-2.7.0-bundler-use-bundle-gem-instead-of-gem-command.patch
+# Raise an error or print a warning in dependency confusion cases.
+# https://github.com/rubygems/rubygems/pull/5029
+Patch30: ruby-bundler-raise-error-in-dependency-confusion.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -563,6 +575,7 @@ rm -rf ext/fiddle/libffi*
 %patch25 -p1
 %patch26 -p1
 %patch27 -p1
+%patch30 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -868,11 +881,26 @@ sed -i '/^  def test_queue_with_trap$/,/^  end$/ s/^/#/g' \
 # https://bugs.ruby-lang.org/issues/16410
 MSPECOPTS="$MSPECOPTS -P 'File.utime allows Time instances in the far future to set mtime and atime'"
 
+# For now, disable JIT tests in RHEL 8.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1721553
+mv test/ruby/test_jit.rb{,.disabled}
+sed \
+  -e '/^  def test_pause$/,/^  end$/ s/^/#/' \
+  -e '/^  def test_pause_waits_until_compaction$/,/^  end$/ s/^/#/' \
+  -i test/ruby/test_rubyvm_mjit.rb
+
 # RHEL8 is using stronger crypto policies then Fedora ATM and upstream does
 # not support them yet. Disable the RHEL8 configuration for the moment.
 # https://github.com/ruby/openssl/issues/215
 OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
   make check TESTS="-v $DISABLE_TESTS" MSPECOPT="-fs $MSPECOPTS"
+
+%if %{with bundler_tests}
+cat "%{PATCH28}" | patch -p1
+cat "%{PATCH29}" | patch -p1
+# Only run specific tests, as there are some failures in other tests.
+make test-bundler V=1 RSPECOPTS="--format d" BUNDLER_SPECS=bundler/definition_dep_confusion_spec.rb
+%endif
 
 %files
 %license BSDL
@@ -1074,7 +1102,7 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 # TODO: Gemify these libraries
 %{gem_dir}/specifications/default/cmath-1.0.0.gemspec
 %{gem_dir}/specifications/default/csv-3.0.9.gemspec
-%{gem_dir}/specifications/default/date-2.0.0.gemspec
+%{gem_dir}/specifications/default/date-2.0.2.gemspec
 %{gem_dir}/specifications/default/dbm-1.0.0.gemspec
 %{gem_dir}/specifications/default/e2mmap-0.1.0.gemspec
 %{gem_dir}/specifications/default/etc-1.0.1.gemspec
@@ -1217,15 +1245,22 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{_mandir}/man5/gemfile.5*
 
 %changelog
+* Wed Dec 08 2021 Jun Aruga <jaruga@redhat.com> - 2.6.9-108
+- Upgrade to Ruby 2.6.9.
+- Skip JIT tests in RHEL 8.
+- Fix the issues required to start the "make test-bundler" itself.
+- Fix Bundler dependency confusion.
+  Resolves: CVE-2020-36327
+
 * Wed Apr 14 2021 Jarek Prokop <jprokop@redhat.com> - 2.6.7-107
 - Upgrade to Ruby 2.6.7.
-  Resolves: rhbz#1952627
+  Resolves: rhbz#1757846
 - Resolv::DNS: timeouts if multiple IPv6 name servers are given an address
   containing leading zero
-  Resolves: rhbz#1954968
+  Resolves: rhbz#1950307
 - Fix: Rubygem-bundler: Don't use insecure tmp directory as home
   allows for execution of malicious code.
-  Resolves: rhbz#1954969
+  Resolves: CVE-2019-3881
 
 * Thu Jul 04 2019 Jun Aruga <jaruga@redhat.com> - 2.6.3-106
 - Use ffi_closure_alloc to avoid segmentation fault by libffi on aarch64.
