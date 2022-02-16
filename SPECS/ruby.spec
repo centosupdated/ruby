@@ -176,7 +176,7 @@ Patch27: ruby-2.6.0-rdoc-6.0.2-fix-different-js-gz-pages-across-multilib.patch
 Patch28: ruby-2.5.9-revert-stop-the-error-due-to-openssl-1-1-1h.patch
 # Resolv::DNS: timeouts if multiple IPv6 name servers are given and address
 # contains leading zero
-# https://bugzilla.redhat.com/show_bug.cgi?id=1955010
+# https://bugzilla.redhat.com/show_bug.cgi?id=1950308
 Patch29: ruby-3.0.0-Convert-ip-addresses-to-canonical-form.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
@@ -1132,10 +1132,10 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 * Mon Apr 19 2021 Pavel Valena <pvalena@redhat.com> - 2.5.9-107
 - Update to Ruby 2.5.9.
   * Remove Patch20: ruby-2.6.0-rdoc-6.0.1-fix-template-typo.patch; subsumed
-  Resolves: rhbz#1952626
+  Resolves: rhbz#1757844
 - Resolv::DNS: timeouts if multiple IPv6 name servers are given and address
   contains leading zero
-  Resolves: rhbz#1955010
+  Resolves: rhbz#1950308
 
 * Mon Jun 22 2020 Pavel Valena <pvalena@redhat.com> - 2.5.5-106
 - Remove file with non-commercial license from did_you_mean gem.
