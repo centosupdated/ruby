@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 108
+%global release 109
 
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
@@ -1142,6 +1142,10 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
+* Wed Feb 16 2022 Jarek Prokop <jprokop@redhat.com> - 2.5.9-109
+- Properly fix command injection vulnerability in Rdoc.
+  Related: CVE-2021-31799
+
 * Wed Feb 09 2022 Jarek Prokop <jprokop@redhat.com> - 2.5.9-108
 - Fix command injection vulnerability in RDoc.
   Resolves: CVE-2021-31799
