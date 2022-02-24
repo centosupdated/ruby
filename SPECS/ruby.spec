@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 107
+%global release 109
 
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
@@ -178,6 +178,16 @@ Patch28: ruby-2.5.9-revert-stop-the-error-due-to-openssl-1-1-1h.patch
 # contains leading zero
 # https://bugzilla.redhat.com/show_bug.cgi?id=1950308
 Patch29: ruby-3.0.0-Convert-ip-addresses-to-canonical-form.patch
+# Fix CVE-2021-31799 rdoc: Command injection vulnerability in RDoc.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1980839
+Patch30: ruby-2.6.8-rdoc-6.1.2.1-command-injection-vulnerability.patch
+# Fix CVE-2021-32066 StartTLS stripping vulnerability in Net::IMAP.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1980830
+Patch31: ruby-2.6.8-net-imap-startls-stripping-vulnerability.patch
+# Fix CVE-2021-31810 FTP PASV command response can cause Net::FTP to connect
+# to arbitrary host.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1980825
+Patch32: ruby-2.6.8-net-ftp-pasv-can-connect-to-arbitrary-host.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -577,6 +587,9 @@ sed -i 's/"evaluation\/incorrect_words.yaml"\.freeze, //' \
 %patch27 -p1
 %patch28 -p1 -R
 %patch29 -p1
+%patch30 -p1
+%patch31 -p1
+%patch32 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -1129,6 +1142,18 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
+* Wed Feb 16 2022 Jarek Prokop <jprokop@redhat.com> - 2.5.9-109
+- Properly fix command injection vulnerability in Rdoc.
+  Related: CVE-2021-31799
+
+* Wed Feb 09 2022 Jarek Prokop <jprokop@redhat.com> - 2.5.9-108
+- Fix command injection vulnerability in RDoc.
+  Resolves: CVE-2021-31799
+- Fix StartTLS stripping vulnerability in Net::IMAP
+  Resolves: CVE-2021-32066
+- Fix FTP PASV command response can cause Net::FTP to connect to arbitrary host.
+  Resolves: CVE-2021-31810
+
 * Mon Apr 19 2021 Pavel Valena <pvalena@redhat.com> - 2.5.9-107
 - Update to Ruby 2.5.9.
   * Remove Patch20: ruby-2.6.0-rdoc-6.0.1-fix-template-typo.patch; subsumed
