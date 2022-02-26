@@ -1,6 +1,6 @@
 %global major_version 2
 %global minor_version 7
-%global teeny_version 3
+%global teeny_version 4
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -22,7 +22,7 @@
 %endif
 
 
-%global release 136
+%global release 137
 %{!?release_string:%define release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -34,12 +34,14 @@
 %global rubygems_molinillo_version 0.5.7
 
 # Default gems.
-%global bundler_version 2.1.4
+%global bundler_version 2.2.24
 %global bundler_connection_pool_version 2.2.2
-%global bundler_fileutils_version 1.3.0
-%global bundler_molinillo_version 0.6.6
-%global bundler_net_http_persistent_version 3.1.0
-%global bundler_thor_version 1.0.0
+%global bundler_fileutils_version 1.4.1
+%global bundler_molinillo_version 0.7.0
+%global bundler_net_http_persistent_version 4.0.0
+%global bundler_thor_version 1.1.0
+%global bundler_tmpdir_version 0.1.0
+%global bundler_uri_version 0.10.0
 
 %global bigdecimal_version 2.0.0
 %global did_you_mean_version 1.4.0
@@ -50,7 +52,7 @@
 %global openssl_version 2.1.2
 %global psych_version 3.1.0
 %global racc_version 1.4.16
-%global rdoc_version 6.2.1
+%global rdoc_version 6.2.1.1
 %global xmlrpc_version 0.3.0
 
 # Bundled gems.
@@ -76,6 +78,8 @@
 %bcond_without gmp
 %bcond_without hostname
 %bcond_without systemtap
+# Enable the tests requiring internet when building on local.
+%bcond_with bundler_tests
 
 %if 0%{?fedora}
 %bcond_without hardening_test
@@ -107,6 +111,9 @@ Source11: rubygems.con
 Source13: test_abrt.rb
 # SystemTap tests.
 Source14: test_systemtap.rb
+# git clone --no-checkout git@github.com:rubygems/rubygems.git
+# git -C rubygems archive --prefix=rubygems/ -v -o ruby-rubygems-bundler-v2.2.24.txz bundler-v2.2.24
+Source15: ruby-rubygems-bundler-v%{bundler_version}.txz
 
 # The load directive is supported since RPM 4.12, i.e. F21+. The build process
 # fails on older Fedoras.
@@ -143,9 +150,6 @@ Patch6: ruby-2.7.0-Initialize-ABRT-hook.patch
 # hardening features of glibc (rhbz#1361037).
 # https://bugs.ruby-lang.org/issues/12666
 Patch9: ruby-2.3.1-Rely-on-ldd-to-detect-glibc.patch
-# Revert commit which breaks bundled net-http-persistent version check.
-# https://github.com/drbrain/net-http-persistent/pull/109
-Patch10: ruby-2.7.0-Remove-RubyGems-dependency.patch
 # Prevent issues with openssl loading when RubyGems are disabled.
 # https://github.com/ruby/openssl/pull/242
 Patch13: ruby-2.8.0-remove-unneeded-gem-require-for-ipaddr.patch
@@ -156,6 +160,16 @@ Patch19: ruby-2.7.1-Timeout-the-test_bug_reporter_add-witout-raising-err.patch
 # contains leading zero
 # https://bugzilla.redhat.com/show_bug.cgi?id=1944227
 Patch20: ruby-3.0.0-Convert-ip-addresses-to-canonical-form.patch
+# Update `bundler.gemspec` from RubyGems, required to pass `make test-bundler`.
+# Compare RubyGems `bundler/bundler.gemspec` with Ruby `lib/bundler/bundler.gemspec`.
+Patch21: rubygems-bundler-gemspec-for-make-test-bundler.patch
+# A missing gem error message is changed on RubyGems 3.2.13.
+# https://github.com/ruby/ruby/commit/7efc7afcae6720e1af7ab49986d789b6f9d6fe0a
+Patch22: rubygems-3.2.13-test-gem-message.patch
+# Fix Gem::Requirement#== raising NoMethodError on RubyGems < 3.2.0.
+# https://github.com/rubygems/rubygems/commit/d62539f23aa1624ae170008e47a5a3e15f0dc2ef
+# https://github.com/ruby/ruby/commit/c082c6eb7c786a432bea23cf78839f64585cb630
+Patch23: rubygems-3.2.22-fix-requirement-equals.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -550,11 +564,20 @@ HTTP.
 
 
 %prep
-%setup -q -n %{ruby_archive}
+%setup -q -n %{ruby_archive} -b15
 
 # Remove bundled libraries to be sure they are not used.
 rm -rf ext/psych/yaml
 rm -rf ext/fiddle/libffi*
+
+# Update Bundler to fix CVE-2020-36327.
+# https://bugzilla.redhat.com/show_bug.cgi?id=1958999
+rm -rf lib/bundler{.rb,}
+rm -rf {spec,tool}/bundler
+cp -a %{_builddir}/rubygems/bundler/lib/bundler{.rb,} lib/
+cp -a %{_builddir}/rubygems/bundler/bundler.gemspec lib/bundler/
+cp -a %{_builddir}/rubygems/bundler/spec spec/bundler
+cp -a %{_builddir}/rubygems/bundler/tool/bundler tool/bundler
 
 %patch0 -p1
 %patch1 -p1
@@ -564,10 +587,12 @@ rm -rf ext/fiddle/libffi*
 %patch5 -p1
 %patch6 -p1
 %patch9 -p1
-%patch10 -p1
 %patch13 -p1
 %patch19 -p1
 %patch20 -p1
+%patch21 -p1
+%patch22 -p1
+%patch23 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -799,7 +824,7 @@ checksec --file=libruby.so.%{ruby_version} | \
 # FileUtils.
 [ "`make runruby TESTRUN_SCRIPT=\"-e \\\" \
   module Bundler; end; \
-  require 'bundler/vendor/fileutils/lib/fileutils/version'; \
+  require 'bundler/vendor/fileutils/lib/fileutils'; \
   puts Bundler::FileUtils::VERSION\\\"\" | tail -1`" \
   == '%{bundler_fileutils_version}' ]
 
@@ -824,6 +849,17 @@ checksec --file=libruby.so.%{ruby_version} | \
   require 'bundler/vendor/thor/lib/thor/version'; \
   puts Bundler::Thor::VERSION\\\"\" | tail -1`" \
   == '%{bundler_thor_version}' ]
+
+# tmpdir.
+# TODO: There is no version in bundled tmpdir yet.
+#%%{global bundler_tmpdir_version}
+
+# URI.
+[ "`make runruby TESTRUN_SCRIPT=\"-e \\\" \
+  module Bundler; end; \
+  require 'bundler/vendor/uri/lib/uri/version'; \
+  puts Bundler::URI::VERSION\\\"\" | tail -1`" \
+  == '%{bundler_uri_version}' ]
 
 
 # test_debug(TestRubyOptions) fails due to LoadError reported in debug mode,
@@ -882,6 +918,8 @@ sed -i '/^  def test_ignored_interrupt$/,/^  end$/ s/^/#/' \
 # https://bugs.ruby-lang.org/issues/16921
 %{?test_timeout_scale:RUBY_TEST_TIMEOUT_SCALE="%{test_timeout_scale}"} \
   make check TESTS="-v $DISABLE_TESTS" MSPECOPT="-fs $MSPECOPTS"
+
+%{?with_bundler_tests:make test-bundler}
 
 %files
 %license BSDL
@@ -1290,6 +1328,17 @@ sed -i '/^  def test_ignored_interrupt$/,/^  end$/ s/^/#/' \
 
 
 %changelog
+* Thu Jul 15 2021 Jun Aruga <jaruga@redhat.com> - 2.7.4-137
+- Upgrade to Ruby 2.7.4.
+- Fix command injection vulnerability in RDoc.
+  Resolves: rhbz#1986768
+- Fix FTP PASV command response can cause Net::FTP to connect to arbitrary host.
+  Resolves: rhbz#1986812
+- Fix StartTLS stripping vulnerability in Net::IMAP.
+  Resolves: rhbz#1986813
+- Upgrade to Bundler 2.2.24.
+  Resolves: CVE-2020-36327
+
 * Wed Apr 07 2021 Pavel Valena <pvalena@redhat.com> - 2.7.3-136
 - Upgrade to Ruby 2.7.3.
   Resolves: rhbz#1951999
