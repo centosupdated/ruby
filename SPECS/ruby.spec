@@ -1,6 +1,6 @@
 %global major_version 3
 %global minor_version 0
-%global teeny_version 2
+%global teeny_version 3
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -22,7 +22,7 @@
 %endif
 
 
-%global release 155
+%global release 159
 %{!?release_string:%define release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -30,12 +30,12 @@
 %global rubygems_dir %{_datadir}/rubygems
 
 # Bundled libraries versions
-%global rubygems_version 3.2.22
+%global rubygems_version 3.2.32
 %global rubygems_molinillo_version 0.7.0
 
 # Default gems.
-%global bundler_version 2.2.22
-%global bundler_connection_pool_version 2.2.2
+%global bundler_version 2.2.32
+%global bundler_connection_pool_version 2.3.0
 %global bundler_fileutils_version 1.4.1
 %global bundler_molinillo_version 0.7.0
 %global bundler_net_http_persistent_version 4.0.0
@@ -49,25 +49,22 @@
 %global io_console_version 0.5.7
 %global irb_version 1.3.5
 %global json_version 2.5.1
-%global openssl_version 2.2.0
-%global psych_version 3.3.0
-%global racc_version 1.5.1
-%global rdoc_version 6.3.1
+%global openssl_version 2.2.1
+%global psych_version 3.3.2
+%global racc_version 1.5.2
+%global rdoc_version 6.3.3
 
 # Bundled gems.
 %global minitest_version 5.14.2
 %global power_assert_version 1.2.0
 %global rake_version 13.0.3
-%global rbs_version 1.0.4
+%global rbs_version 1.4.0
 %global test_unit_version 3.3.7
 %global rexml_version 3.2.5
 %global rss_version 0.2.9
-%global typeprof_version 0.12.0
+%global typeprof_version 0.15.2
 
 %global tapset_libdir %(echo %{_libdir} | sed 's/64//')*
-
-# Temporarily disable tests failing with OpenSSL 3.0
-%bcond_with openssl_tests
 
 %if 0%{?fedora} >= 19
 %bcond_without rubypick
@@ -82,10 +79,6 @@
 %if 0%{?fedora}
 %bcond_without hardening_test
 %endif
-
-# LTO appears to cause some issue to SEGV handler.
-# https://bugs.ruby-lang.org/issues/17052
-%define _lto_cflags %{nil}
 
 Summary: An interpreter of object-oriented scripting language
 Name: ruby
@@ -145,21 +138,117 @@ Patch5: ruby-1.9.3-mkmf-verbose.patch
 # https://lists.fedoraproject.org/archives/list/ruby-sig@lists.fedoraproject.org/message/LH6L6YJOYQT4Y5ZNOO4SLIPTUWZ5V45Q/
 # For now, load the ABRT hook via this simple patch:
 Patch6: ruby-2.7.0-Initialize-ABRT-hook.patch
-# Workaround "an invalid stdio handle" error on PPC, due to recently introduced
-# hardening features of glibc (rhbz#1361037).
-# https://bugs.ruby-lang.org/issues/12666
-Patch9: ruby-2.3.1-Rely-on-ldd-to-detect-glibc.patch
+# Prevent segfaults running with SystemTap due to `RubyVM::FrozenCore` being
+# corrupted by GC.
+# https://bugzilla.redhat.com/show_bug.cgi?id=2015441
+# https://bugzilla.redhat.com/show_bug.cgi?id=1986206
+# https://bugs.ruby-lang.org/issues/18257
+Patch7: ruby-3.1.0-Don-t-query-RubyVM-FrozenCore-for-class-path.patch
 # Fix DWARF5 support.
 # https://bugzilla.redhat.com/show_bug.cgi?id=1920533
 # https://bugs.ruby-lang.org/issues/17585
-Patch15: ruby-dwarf5-avoid_crash-r1.patch
+# https://github.com/ruby/ruby/pull/4240
+Patch15: ruby-3.1.0-Support-GCCs-DWARF-5.patch
+# Fix segfaults with enabled LTO.
+# https://bugs.ruby-lang.org/issues/18062
+# https://github.com/ruby/ruby/pull/4716
+Patch16: ruby-3.1.0-Get-rid-of-type-punning-pointer-casts.patch
+# DWARF5/LTO fixes for SIGSEV handler.
+# https://bugs.ruby-lang.org/issues/17052
+# https://github.com/ruby/ruby/commit/72317b333b85eed483ad00bcd4f40944019a7c13
+Patch17: ruby-3.1.0-Ignore-DW_FORM_ref_addr.patch
+# https://bugs.ruby-lang.org/issues/17052#note-9
+# https://bugs.ruby-lang.org/attachments/download/8974/ruby-addr2line-DW_FORM_ref_addr.patch
+# https://github.com/ruby/ruby/commit/a9977ba2f9863e3fb1b2346589ebbca67d80536c
+Patch18: ruby-3.1.0-addr2line-DW_FORM_ref_addr.patch
 # Avoid possible timeout errors in TestBugReporter#test_bug_reporter_add.
 # https://bugs.ruby-lang.org/issues/16492
 Patch19: ruby-2.7.1-Timeout-the-test_bug_reporter_add-witout-raising-err.patch
-# Support openssl 3.0
-# https://github.com/ruby/openssl/commit/d963d4e276658d110bcb796722d76efa7fb68efa
-# https://github.com/ruby/openssl/pull/399/
-Patch20: ruby-3.0-support-openssl-3.0-pr399.patch
+# Allow to exclude test with fully qualified name.
+# https://bugs.ruby-lang.org/issues/16936
+# https://github.com/ruby/ruby/pull/5026
+Patch21: ruby-3.1.0-Properly-exclude-test-cases.patch
+# Fix loading of default gems.
+# https://bugzilla.redhat.com/show_bug.cgi?id=2027099
+# https://github.com/rubygems/rubygems/pull/5154
+Patch22: rubygems-3.2.33-Fix-loading-operating_system-rb-customizations-too-late.patch
+# Fix segfault in `TestArray#test_sample` on s390x.
+# https://github.com/ruby/ruby/pull/5239
+Patch23: ruby-3.1.0-Fix-stack-buffer-overflow.patch
+
+
+# OpenSSL 3.0 compatibility patches
+
+# Revert OpenSSL < 3.x enforcement.
+# https://github.com/ruby/openssl/commit/202ff1372a40a8adf9aac74bfe8a39141b0c57e5
+Patch30: ruby-3.0.3-ext-openssl-extconf.rb-require-OpenSSL-version-1.0.1.patch
+
+# Fix test broken by wrongly formatted distinguished name submitted to
+# `OpenSSL::X509::Name.parse`.
+# https://github.com/ruby/openssl/issues/470
+# https://github.com/rubygems/rubygems/pull/5030
+Patch31: rubygems-3.2.30-Provide-distinguished-name-which-will-be-correctly-p.patch
+
+# Refactor PEM/DER serialization code.
+# https://github.com/ruby/openssl/pull/328
+Patch40: ruby-3.1.0-Refactor-PEM-DER-serialization-code.patch
+# Implement more 'generic' operations using the EVP API.
+# https://github.com/ruby/openssl/pull/329
+Patch41: ruby-3.1.0-Add-more-support-for-generic-pkey-types.patch
+# Migrate from the low-level HMAC API to the EVP API.
+# https://github.com/ruby/openssl/pull/371
+Patch42: ruby-3.1.0-Migrate-from-the-low-level-HMAC-API-to-the-EVP-API.patch
+# Allow setting algorithm-specific options in #sign and #verify.
+# https://github.com/ruby/openssl/pull/374
+Patch43: ruby-3.1.0-Allow-setting-algorithm-specific-options-in-sign-and-verify.patch
+# Use high level EVP interface to generate parameters and keys.
+# https://github.com/ruby/openssl/pull/397
+Patch44: ruby-3.1.0-Use-high-level-EVP-interface-to-generate-parameters-and-keys.patch
+# Use EVP API in more places.
+# https://github.com/ruby/openssl/pull/436
+Patch45: ruby-3.1.0-Use-EVP-API-in-more-places.patch
+# Implement PKey#{encrypt,decrypt,sign_raw,verify_{raw,verify_recover}}.
+# https://github.com/ruby/openssl/pull/382
+Patch46: ruby-3.1.0-Implement-PKey-encrypt-decrypt-sign_raw-verify_raw-and-verify_recover.patch
+# Fix `OpenSSL::TestSSL#test_dup` test failure.
+# https://github.com/ruby/openssl/commit/7b66eaa2dbabb6570dbbbdfac24c4dcdcc6793d7
+Patch47: ruby-3.1.0-test-openssl-utils-remove-dup_public-helper-method.patch
+# Fix `OpenSSL::TestDigest#test_digest_constants` test case.
+# https://github.com/ruby/openssl/commit/a3e59f4c2e200c76ef1d93945ff8737a05715e17
+Patch48: ruby-3.1.0-test-openssl-test_digest-do-not-test-constants-for-l.patch
+# Fix `OpenSSL::TestSSL#test_connect_certificate_verify_failed_exception_message`
+# test case.
+# https://github.com/ruby/openssl/commit/b5a0a198505452c7457b192da2e5cd5dda04f23d
+Patch49: ruby-3.1.0-test-openssl-test_ssl-relax-regex-to-match-OpenSSL-s.patch
+# Fix `OpenSSL::TestPKCS12#test_{new_with_no_keys,new_with_one_key_and_one_cert}`
+# test failures.
+# https://github.com/ruby/openssl/commit/998406d18f2acf73090e9fd9d92a7b4227ac593b
+Patch50: ruby-3.1.0-test-openssl-test_pkcs12-fix-test-failures-with-Open.patch
+# Fix `OpenSSL::TestPKey#test_s_generate_key` test case.
+# https://github.com/ruby/openssl/commit/c732387ee5aaa8c5a9717e8b3ffebb3d7430e99a
+Patch51: ruby-3.1.0-test-openssl-test_pkey-use-EC-keys-for-PKey.generate.patch
+# Miscellaneous changes for OpenSSL 3.0 support.
+# https://github.com/ruby/openssl/pull/468
+Patch52: ruby-3.1.0-Miscellaneous-changes-for-OpenSSL-3.0-support.patch
+# Use OSSL_DECODER to load encrypted PEM.
+# https://github.com/ruby/openssl/pull/479
+Patch53: ruby-3.1.0-Use-OSSL_DECODER-to-load-encrypted-PEM-on-OpenSSL-3.0.patch
+# Allocate EVP_PKEY on #initialize.
+# https://github.com/ruby/openssl/pull/478
+Patch54: ruby-3.1.0-Allocate-EVP_PKEY-on-initialize.patch
+# Disable `OpenSSL::TestPKeyRSA#test_no_private_exp` test case which is not
+# compatible with OpenSSL 3.0.
+# https://github.com/ruby/ruby/commit/47975ece4096cdab16b3f200f93ea2377dfb41ac
+Patch55: ruby-3.1.0-Disable-test_no_private_exp-on-OpenSSL-3.0.patch
+# Deprecate PKey::*#set_* and PKey::{DH,EC}#generate_key!
+# https://github.com/ruby/openssl/pull/480
+Patch56: ruby-3.1.0-Deprecate-PKey-set_-and-PKey-DH-EC-generate_key.patch
+# Fix `OpenSSL::PKey::PKeyError: pkeys are immutable on OpenSSL 3.0` errors.
+# https://github.com/rubygems/rubygems/pull/5196
+Patch57: rubygems-3.3.1-Fix-compatibility-with-OpenSSL3.0.patch
+# Miscellaneous changes for OpenSSL 3.0 support.
+# https://github.com/ruby/openssl/pull/481
+Patch58: ruby-3.1.0-Miscellaneous-changes-for-OpenSSL-3.0-support-part-2.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -593,10 +682,36 @@ rm -rf ext/fiddle/libffi*
 %patch4 -p1
 %patch5 -p1
 %patch6 -p1
-%patch9 -p1
+%patch7 -p1
 %patch15 -p1
+%patch16 -p1
+%patch17 -p1
+%patch18 -p1
 %patch19 -p1
-%patch20 -p1
+%patch21 -p1
+%patch22 -p1
+%patch23 -p1
+%patch30 -p1 -R
+%patch31 -p1
+%patch40 -p1
+%patch41 -p1
+%patch42 -p1
+%patch43 -p1
+%patch44 -p1
+%patch45 -p1
+%patch46 -p1
+%patch47 -p1
+%patch48 -p1
+%patch49 -p1
+%patch50 -p1
+%patch51 -p1
+%patch52 -p1
+%patch53 -p1
+%patch54 -p1
+%patch55 -p1
+%patch56 -p1
+%patch57 -p1
+%patch58 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -863,70 +978,16 @@ make runruby TESTRUN_SCRIPT="--enable-gems %{SOURCE13}"
 # Check if systemtap is supported.
 %{?with_systemtap:make runruby TESTRUN_SCRIPT=%{SOURCE14}}
 
-
-# Temporarily disable tests, as openssl gem is not ready yet
-# Therefore I'm disabling all the affected tests bellow.
-# https://github.com/ruby/openssl/pull/399
-%if %{without openssl_tests}
-# Loading SSL Certificate fails (Segfault).
-sed -i '/^  if defined?(OpenSSL::SSL/,/^  end/ s/^/#/g' \
-  tool/test/webrick/test_httpproxy.rb
-sed -i "/^\s*def test_upstream_proxy$/ a \
-  skip 'Fails to load cert with openssl 3.0.'" tool/test/webrick/test_httpproxy.rb
-sed -i "/^\s*def test_connect$/ a \
-  skip 'Fails to load cert with o penssl 3.0.'" tool/test/webrick/test_httpproxy.rb
-mv test/net/http/test_https.rb{,.disable}
-mv test/openssl/utils.rb{,.disable}
-
-# Disable certificates, because they fail to load. Same as without OpenSSL.
-for vname in \
-  PUBLIC_CERT \
-  PRIVATE_KEY \
-  ENCRYPTED_PRIVATE_KEY \
-  PUBLIC_KEY \
-;do
-  sed -i "s/^\(\s*${vname}\s*=\s*\).*$/\1nil/" \
-    lib/rubygems/test_case.rb
-done
-# Missing openssl certificate methods (e.g. '.to_pem'),
-# or certificates completely. Caused by disabling certificates above.
-mv test/rubygems/test_gem_security_trust_dir.rb{,.disable}
-mv test/rubygems/test_gem_security_signer.rb{,.disable}
-mv test/rubygems/test_gem_security_policy.rb{,.disable}
-mv test/rubygems/test_gem_commands_cert_command.rb{,.disable}
-mv test/rubygems/test_gem_security.rb{,.disable}
-for tname in \
-  build_auto_signed \
-  build_auto_signed_encrypted_key \
-  build_signed \
-  build_signed_encrypted_key \
-  verify_security_policy_checksum_missing \
-  verify_security_policy_low_security \
-;do
-  sed -i "/^\s*def test_${tname}$/ a \
-    skip 'Missing certificate methods.'" test/rubygems/test_gem_package.rb
-done
-sed -i "/^\s*def test_add_file_signer$/ a \
-  skip 'Missing certificate method \".length\".'" \
-    test/rubygems/test_gem_package_tar_writer.rb
-sed -i "/^\s*def test_do_not_allow_invalid_client_cert_auth_connection$/ a \
-  skip 'Missing a certificate.'" \
-    test/rubygems/test_gem_remote_fetcher.rb
-sed -i "/^\s*def test_ssl_client_cert_auth_connection$/ a \
-  skip 'Missing a certificate.'" \
-    test/rubygems/test_gem_remote_fetcher.rb
-
-# Different output for Invalid CA certificate error.
-sed -i "/^\s*def test_verify_certificate_extra_message$/ a \
-  skip 'Different error output with OpenSSL 3.0.'" \
-    test/rubygems/test_gem_request.rb
-%endif
-
 DISABLE_TESTS=""
 MSPECOPTS=""
 
 # Avoid `hostname' dependency.
 %{!?with_hostname:MSPECOPTS="-P 'Socket.gethostname returns the host name'"}
+
+# Several test broken by libffi-3.4.2. There should be fix in libffi, once
+# other components are fixed.
+# https://bugzilla.redhat.com/show_bug.cgi?id=2040380
+mv test/fiddle/test_import.rb{,.disable}
 
 # Give an option to increase the timeout in tests.
 # https://bugs.ruby-lang.org/issues/16921
@@ -1185,30 +1246,30 @@ MSPECOPTS=""
 %{_rpmconfigdir}/rubygems.con
 
 %files default-gems
-%{gem_dir}/specifications/default/english-0.7.1.gemspec
 %{gem_dir}/specifications/default/abbrev-0.1.0.gemspec
 %{gem_dir}/specifications/default/base64-0.1.0.gemspec
 %{gem_dir}/specifications/default/benchmark-0.1.1.gemspec
-%{gem_dir}/specifications/default/cgi-0.2.0.gemspec
+%{gem_dir}/specifications/default/cgi-0.2.1.gemspec
 %{gem_dir}/specifications/default/csv-3.1.9.gemspec
-%{gem_dir}/specifications/default/date-3.1.0.gemspec
+%{gem_dir}/specifications/default/date-3.1.3.gemspec
 %{gem_dir}/specifications/default/dbm-1.1.0.gemspec
-%{gem_dir}/specifications/default/debug-0.1.0.gemspec
+%{gem_dir}/specifications/default/debug-0.2.1.gemspec
 %{gem_dir}/specifications/default/delegate-0.2.0.gemspec
 %{gem_dir}/specifications/default/did_you_mean-%{did_you_mean_version}.gemspec
 %{gem_dir}/specifications/default/digest-3.0.0.gemspec
-%{gem_dir}/specifications/default/drb-2.0.4.gemspec
+%{gem_dir}/specifications/default/drb-2.0.5.gemspec
+%{gem_dir}/specifications/default/english-0.7.1.gemspec
 %{gem_dir}/specifications/default/erb-%{erb_version}.gemspec
-%{gem_dir}/specifications/default/etc-1.2.0.gemspec
-%{gem_dir}/specifications/default/fcntl-1.0.0.gemspec
-%{gem_dir}/specifications/default/fiddle-1.0.6.gemspec
+%{gem_dir}/specifications/default/etc-1.3.0.gemspec
+%{gem_dir}/specifications/default/fcntl-1.0.1.gemspec
+%{gem_dir}/specifications/default/fiddle-1.0.8.gemspec
 %{gem_dir}/specifications/default/fileutils-1.5.0.gemspec
 %{gem_dir}/specifications/default/find-0.1.0.gemspec
 %{gem_dir}/specifications/default/forwardable-1.3.2.gemspec
 %{gem_dir}/specifications/default/gdbm-2.1.0.gemspec
 %{gem_dir}/specifications/default/getoptlong-0.1.1.gemspec
 %{gem_dir}/specifications/default/io-nonblock-0.1.0.gemspec
-%{gem_dir}/specifications/default/io-wait-0.1.0.gemspec
+%{gem_dir}/specifications/default/io-wait-0.2.0.gemspec
 %{gem_dir}/specifications/default/ipaddr-1.2.2.gemspec
 %{gem_dir}/specifications/default/logger-1.4.3.gemspec
 %{gem_dir}/specifications/default/matrix-0.3.1.gemspec
@@ -1217,33 +1278,33 @@ MSPECOPTS=""
 %{gem_dir}/specifications/default/net-http-0.1.1.gemspec
 %{gem_dir}/specifications/default/net-imap-0.1.1.gemspec
 %{gem_dir}/specifications/default/net-pop-0.1.1.gemspec
-%{gem_dir}/specifications/default/net-protocol-0.1.0.gemspec
+%{gem_dir}/specifications/default/net-protocol-0.1.1.gemspec
 %{gem_dir}/specifications/default/net-smtp-0.2.1.gemspec
 %{gem_dir}/specifications/default/nkf-0.1.0.gemspec
 %{gem_dir}/specifications/default/observer-0.1.1.gemspec
 %{gem_dir}/specifications/default/open3-0.1.1.gemspec
 %{gem_dir}/specifications/default/open-uri-0.1.0.gemspec
-%{gem_dir}/specifications/default/optparse-0.1.0.gemspec
+%{gem_dir}/specifications/default/optparse-0.1.1.gemspec
 %{gem_dir}/specifications/default/openssl-%{openssl_version}.gemspec
 %{gem_dir}/specifications/default/ostruct-0.3.1.gemspec
 %{gem_dir}/specifications/default/pathname-0.1.0.gemspec
-%{gem_dir}/specifications/default/pp-0.1.0.gemspec
-%{gem_dir}/specifications/default/prettyprint-0.1.0.gemspec
+%{gem_dir}/specifications/default/pp-0.2.1.gemspec
+%{gem_dir}/specifications/default/prettyprint-0.1.1.gemspec
 %{gem_dir}/specifications/default/prime-0.1.2.gemspec
 %{gem_dir}/specifications/default/pstore-0.1.1.gemspec
 %{gem_dir}/specifications/default/racc-%{racc_version}.gemspec
 %{gem_dir}/specifications/default/readline-0.0.2.gemspec
 %{gem_dir}/specifications/default/readline-ext-0.1.1.gemspec
 %{gem_dir}/specifications/default/reline-0.2.5.gemspec
-%{gem_dir}/specifications/default/resolv-0.2.0.gemspec
+%{gem_dir}/specifications/default/resolv-0.2.1.gemspec
 %{gem_dir}/specifications/default/resolv-replace-0.1.0.gemspec
-%{gem_dir}/specifications/default/rinda-0.1.0.gemspec
+%{gem_dir}/specifications/default/rinda-0.1.1.gemspec
 %{gem_dir}/specifications/default/securerandom-0.1.0.gemspec
 %{gem_dir}/specifications/default/set-1.0.1.gemspec
 %{gem_dir}/specifications/default/shellwords-0.1.0.gemspec
 %{gem_dir}/specifications/default/singleton-0.1.1.gemspec
-%{gem_dir}/specifications/default/stringio-3.0.0.gemspec
-%{gem_dir}/specifications/default/strscan-3.0.0.gemspec
+%{gem_dir}/specifications/default/stringio-3.0.1.gemspec
+%{gem_dir}/specifications/default/strscan-3.0.1.gemspec
 %{gem_dir}/specifications/default/syslog-0.1.0.gemspec
 %{gem_dir}/specifications/default/tempfile-0.1.1.gemspec
 %{gem_dir}/specifications/default/time-0.1.0.gemspec
@@ -1256,7 +1317,7 @@ MSPECOPTS=""
 %{gem_dir}/specifications/default/weakref-0.1.1.gemspec
 #%%{gem_dir}/specifications/default/win32ole-1.8.8.gemspec
 %{gem_dir}/specifications/default/yaml-0.1.1.gemspec
-%{gem_dir}/specifications/default/zlib-1.1.0.gemspec
+%{gem_dir}/specifications/default/zlib-2.0.0.gemspec
 
 %{gem_dir}/gems/erb-%{erb_version}
 # Use standalone rubygem-racc if Racc binary is required. Shipping this
@@ -1350,7 +1411,6 @@ MSPECOPTS=""
 %doc %{gem_dir}/gems/rbs-%{rbs_version}/README.md
 %{gem_dir}/gems/rbs-%{rbs_version}/Rakefile
 %{gem_dir}/gems/rbs-%{rbs_version}/Steepfile
-%{gem_dir}/gems/rbs-%{rbs_version}/bin
 %{gem_dir}/gems/rbs-%{rbs_version}/core
 %doc %{gem_dir}/gems/rbs-%{rbs_version}/docs
 %{gem_dir}/gems/rbs-%{rbs_version}/exe
@@ -1406,11 +1466,35 @@ MSPECOPTS=""
 
 
 %changelog
+* Thu Feb 10 2022 Vít Ondruch <vondruch@redhat.com> - 3.0.3-159
+- Prevent segfaults running with SystemTap.
+  Resolves: rhbz#2015441
+
+* Tue Jan 25 2022 Vít Ondruch <vondruch@redhat.com> - 3.0.3-159
+- Update OpenSSL 3 compatibility patches.
+  Resolves: rhbz#1952925
+
+* Thu Jan 20 2022 Vít Ondruch <vondruch@redhat.com> - 3.0.3-157
+- Fix segfault in `TestArray#test_sample` on s390x.
+  Related: rhbz#2049693
+
+* Tue Jan 11 2022 Jun Aruga <jaruga@redhat.com> - 3.0.3-157
+- Remove the patch applied to pass the test/fiddle/test_import.rb on PPC.
+  Related: rhbz#2049693
+
+* Thu Nov 25 2021 Vít Ondruch <vondruch@redhat.com> - 3.0.2-156
+- Upgrade to Ruby 3.0.3.
+  Resolves: rhbz#2049693
+
+* Wed Aug 25 2021 Vít Ondruch <vondruch@redhat.com> - 3.0.2-156
+- Enable LTO.
+  Resolves: rhbz#1990108
+
 * Wed Aug 25 2021 Carlos O'Donell <codonell@redhat.com> - 3.0.1-155
 - Rebuilt for libffi 3.4.2 SONAME transition (second attempt).
   Related: rhbz#1891914
 
-* Mon Aug 16 2021 Pavel Valena <pvalena@redhat.com> - 3.0.1-154
+* Fri Aug 20 2021 Pavel Valena <pvalena@redhat.com> - 3.0.1-154
 - Upgrade to Ruby 3.0.2.
 - Fix command injection vulnerability in RDoc.
   Resolves: CVE-2021-31799
