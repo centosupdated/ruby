@@ -26,7 +26,7 @@
 %endif
 
 
-%global release 36
+%global release 39
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 %global rubygems_version 2.0.14.1
@@ -328,6 +328,10 @@ Patch66: rubygems-2.3.0-refactor-checking-really_verbose.patch
 # https://bugzilla.redhat.com/show_bug.cgi?id=1692522
 # https://github.com/ruby/ruby/commit/f86e5daee790ee509cb17f4f51f95cc76ca89a4e
 Patch67: ruby-2.4.6-Applied-security-patches-for-RubyGems.patch
+# Fix `test_udp_server(TestSocket)` error:
+# Errno::EADDRNOTAVAIL: Cannot assign requested address - connect(2)
+# https://github.com/ruby/ruby/commit/e8e6ecdef014d9c48211b06be288e17148cd438b
+Patch68: ruby-2.2.0-test_udp_server-dont-test-IPv6-link-local-addresses.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Requires: ruby(rubygems) >= %{rubygems_version}
@@ -637,6 +641,7 @@ Tcl/Tk interface for the object-oriented scripting language Ruby.
 %patch65 -p1
 %patch66 -p1
 %patch67 -p1
+%patch68 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -844,6 +849,12 @@ sed -i '/combination(STRINGS, STRINGS) {|str, salt|/i\    strict_crypt = true' \
 # Fix "Could not find 'minitest'" error.
 # http://bugs.ruby-lang.org/issues/9259
 sed -i "/^  gem 'minitest', '~> 4.0'/ s/^/#/" lib/rubygems/test_case.rb
+
+# Disable problematic SIGSEV handler test case.
+# https://bugs.ruby-lang.org/issues/8144
+%ifarch i686
+DISABLE_TESTS="$DISABLE_TESTS -n /^\(?!test_segv_test\)/"
+%endif
 
 # Allow MD5 in OpenSSL.
 # https://bugs.ruby-lang.org/issues/9154
@@ -1143,6 +1154,10 @@ OPENSSL_ENABLE_MD5_VERIFY=1 make check TESTS="-v $DISABLE_TESTS"
 %{ruby_libdir}/tkextlib
 
 %changelog
+* Mon Sep 13 2021 Vít Ondruch <vondruch@redhat.com> - 2.0.0.648-39
+- Bump the release to fix the upgrade path from RHEL7 EUS.
+  Resolves: rhbz#1993504
+
 * Thu Apr 04 2019 Vít Ondruch <vondruch@redhat.com> - 2.0.0.648-36
 - Introduce `Gem::UserInteraction#verbose` method as precondition to fix
   CVE-2019-8321.
