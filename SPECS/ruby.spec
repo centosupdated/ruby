@@ -21,7 +21,7 @@
 %endif
 
 
-%global release 109
+%global release 110
 
 %{!?release_string:%global release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
@@ -72,8 +72,6 @@
 %bcond_without hardening_test
 %endif
 
-%bcond_with tests
-
 Summary: An interpreter of object-oriented scripting language
 Name: ruby
 Version: %{ruby_version}
@@ -105,8 +103,8 @@ Source14: test_systemtap.rb
 
 # The load directive is supported since RPM 4.12, i.e. F21+. The build process
 # fails on older Fedoras.
-%{?load:%{SOURCE4}}
-%{?load:%{SOURCE5}}
+%{load:%{SOURCE4}}
+%{load:%{SOURCE5}}
 
 # Fix ruby_version abuse.
 # https://bugs.ruby-lang.org/issues/11002
@@ -132,10 +130,9 @@ Patch6: ruby-2.1.0-Allow-to-specify-additional-preludes-by-configuratio.patch
 # Use miniruby to regenerate prelude.c.
 # https://bugs.ruby-lang.org/issues/10554
 Patch7: ruby-2.2.3-Generate-preludes-using-miniruby.patch
-# Workaround "an invalid stdio handle" error on PPC, due to recently introduced
-# hardening features of glibc (rhbz#1361037).
-# https://bugs.ruby-lang.org/issues/12666
-Patch9: ruby-2.3.1-Rely-on-ldd-to-detect-glibc.patch
+# Fix a fiddle import test on an optimized glibc on Power 9.
+# https://bugs.ruby-lang.org/issues/12666#note-13
+Patch9: ruby-3.0.3-fiddle-1.0.8-Rely-on-hard-coded-lib-name-to-detect-glibc.patch
 # Add Gem.operating_system_defaults to allow packagers to override defaults.
 # https://github.com/rubygems/rubygems/pull/2116
 Patch10: ruby-2.5.0-Add-Gem.operating_system_defaults.patch
@@ -190,6 +187,17 @@ Patch31: ruby-2.6.8-net-imap-startls-stripping-vulnerability.patch
 # to arbitrary host.
 # https://bugzilla.redhat.com/show_bug.cgi?id=1980825
 Patch32: ruby-2.6.8-net-ftp-pasv-can-connect-to-arbitrary-host.patch
+# CVE-2021-41817: Fix by adding a length limit option for methods that parses
+# date strings.
+# https://bugzilla.redhat.com/show_bug.cgi?id=2025104
+# https://github.com/ruby/date/commit/4f9b8e946ba98f0a1774f8e677baa4a45637ebb3
+Patch33: ruby-2.6.9-date-2.0.1-parse-length-limit.patch
+# CVE-2021-41819: CGI::Cookie.parse that no longer decodes cookie names to
+# prevent spoofing security prefixes in cookie names.
+# https://bugzilla.redhat.com/show_bug.cgi?id=2026757
+# https://github.com/ruby/ruby/commit/02c341c9bc5879eae568ed2ba02cf227ed948199
+# https://github.com/ruby/cgi/commit/84dedc6fbb2a210ec070c35bc607b89003701fa2
+Patch34: ruby-2.6.9-cgi-0.1.1-cookie-parse-not-decode-names.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -592,6 +600,8 @@ sed -i 's/"evaluation\/incorrect_words.yaml"\.freeze, //' \
 %patch30 -p1
 %patch31 -p1
 %patch32 -p1
+%patch33 -p1
+%patch34 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -773,7 +783,6 @@ sed -i 's/^/%doc /' .ruby-doc.*
 sed -i 's/^/%lang(ja) /' .ruby-doc.ja
 
 %check
-%if %{with tests}
 %if 0%{?with_hardening_test}
 # Check Ruby hardening.
 checksec -f libruby.so.%{ruby_version} | \
@@ -827,7 +836,6 @@ DISABLE_TESTS="$DISABLE_TESTS -n !/test_do_not_allow_invalid_client_cert_auth_co
 # https://github.com/ruby/openssl/issues/215
 OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
   make check TESTS="-v $DISABLE_TESTS"
-%endif
 
 %files
 %license BSDL
@@ -1146,6 +1154,15 @@ OPENSSL_SYSTEM_CIPHERS_OVERRIDE=xyz_nonexistent_file OPENSSL_CONF='' \
 %{gem_dir}/specifications/xmlrpc-%{xmlrpc_version}.gemspec
 
 %changelog
+* Fri Jul 08 2022 Jun Aruga <jaruga@redhat.com> - 2.5.9-110
+- Fix FTBFS due to an incompatible load directive.
+- Fix a fiddle import test on an optimized glibc on Power 9.
+- Fix by adding length limit option for methods that parses date strings.
+  Resolves: CVE-2021-41817
+- CGI::Cookie.parse no longer decodes cookie names to prevent spoofing security
+  prefixes in cookie names.
+  Resolves: CVE-2021-41819
+
 * Wed Feb 16 2022 Jarek Prokop <jprokop@redhat.com> - 2.5.9-109
 - Properly fix command injection vulnerability in Rdoc.
   Related: CVE-2021-31799
