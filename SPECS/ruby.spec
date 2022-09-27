@@ -1,6 +1,6 @@
 %global major_version 3
 %global minor_version 0
-%global teeny_version 3
+%global teeny_version 4
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -22,7 +22,7 @@
 %endif
 
 
-%global release 159
+%global release 160
 %{!?release_string:%define release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -30,11 +30,11 @@
 %global rubygems_dir %{_datadir}/rubygems
 
 # Bundled libraries versions
-%global rubygems_version 3.2.32
+%global rubygems_version 3.2.33
 %global rubygems_molinillo_version 0.7.0
 
 # Default gems.
-%global bundler_version 2.2.32
+%global bundler_version 2.2.33
 %global bundler_connection_pool_version 2.3.0
 %global bundler_fileutils_version 1.4.1
 %global bundler_molinillo_version 0.7.0
@@ -164,6 +164,11 @@ Patch18: ruby-3.1.0-addr2line-DW_FORM_ref_addr.patch
 # Avoid possible timeout errors in TestBugReporter#test_bug_reporter_add.
 # https://bugs.ruby-lang.org/issues/16492
 Patch19: ruby-2.7.1-Timeout-the-test_bug_reporter_add-witout-raising-err.patch
+# Fix /test_\(ast_compacts\|compact_count\|complex_hash_keys\|gc_compact_stats\)/
+# test failures on ppc64le.
+# https://bugs.ruby-lang.org/issues/18746
+# https://bugs.ruby-lang.org/issues/18394
+Patch20: ruby-3.1.0-Use-mmap-for-allocating-heap-pages-in-the-GC.patch
 # Allow to exclude test with fully qualified name.
 # https://bugs.ruby-lang.org/issues/16936
 # https://github.com/ruby/ruby/pull/5026
@@ -172,9 +177,6 @@ Patch21: ruby-3.1.0-Properly-exclude-test-cases.patch
 # https://bugzilla.redhat.com/show_bug.cgi?id=2027099
 # https://github.com/rubygems/rubygems/pull/5154
 Patch22: rubygems-3.2.33-Fix-loading-operating_system-rb-customizations-too-late.patch
-# Fix segfault in `TestArray#test_sample` on s390x.
-# https://github.com/ruby/ruby/pull/5239
-Patch23: ruby-3.1.0-Fix-stack-buffer-overflow.patch
 
 
 # OpenSSL 3.0 compatibility patches
@@ -249,6 +251,16 @@ Patch57: rubygems-3.3.1-Fix-compatibility-with-OpenSSL3.0.patch
 # Miscellaneous changes for OpenSSL 3.0 support.
 # https://github.com/ruby/openssl/pull/481
 Patch58: ruby-3.1.0-Miscellaneous-changes-for-OpenSSL-3.0-support-part-2.patch
+# C9S/RHEL9 have SHA1 disabled by default, so using the OCSP with
+# default arguments on a default C9S/RHEL9 installation will result in an
+# OpenSSL error. This patch, when OCSP does not receive a digest explicitly, will
+# let OpenSSL decide which digest to use instead of using a default, thus
+# preventing usage of disabled digests.
+# https://github.com/ruby/openssl/pull/507
+Patch59: ruby-3.1.1-ossl_ocsp-use-null.patch
+# Replace SHA1 usage in tests.
+# https://github.com/ruby/openssl/pull/511
+Patch60: ruby-3.1.2-ossl-tests-replace-sha1.patch
 
 Requires: %{name}-libs%{?_isa} = %{version}-%{release}
 Suggests: rubypick
@@ -688,9 +700,9 @@ rm -rf ext/fiddle/libffi*
 %patch17 -p1
 %patch18 -p1
 %patch19 -p1
+%patch20 -p1
 %patch21 -p1
 %patch22 -p1
-%patch23 -p1
 %patch30 -p1 -R
 %patch31 -p1
 %patch40 -p1
@@ -712,6 +724,8 @@ rm -rf ext/fiddle/libffi*
 %patch56 -p1
 %patch57 -p1
 %patch58 -p1
+%patch59
+%patch60 -p1
 
 # Provide an example of usage of the tapset:
 cp -a %{SOURCE3} .
@@ -989,8 +1003,17 @@ MSPECOPTS=""
 # https://bugzilla.redhat.com/show_bug.cgi?id=2040380
 mv test/fiddle/test_import.rb{,.disable}
 
+# Part of the RubyGems test suite uses certificates that are using SHA1,
+# they fail with default crypty policy, but setting crypto policy to
+# LEGACY makes them pass.
+# OPENSSL_ENABLE_SHA1_SIGNATURES=1 enables SHA1 for
+# OpenSSL in order to enable tests using SHA1 certificates, at least running
+# the tests is preferable to not running them at all.
+# https://github.com/rubygems/rubygems/issues/5454
+#
 # Give an option to increase the timeout in tests.
 # https://bugs.ruby-lang.org/issues/16921
+OPENSSL_ENABLE_SHA1_SIGNATURES=1 \
 %{?test_timeout_scale:RUBY_TEST_TIMEOUT_SCALE="%{test_timeout_scale}"} \
   make check TESTS="-v $DISABLE_TESTS" MSPECOPT="-fs $MSPECOPTS"
 
@@ -1466,6 +1489,16 @@ mv test/fiddle/test_import.rb{,.disable}
 
 
 %changelog
+* Fri Jul 08 2022 Jarek Prokop <jprokop@redhat.com> - 3.0.4-160
+- Upgrade to Ruby 3.0.4.
+  Resolves: rhbz#2109428
+- OpenSSL test suite fixes due to disabled SHA1.
+  Related: rbhz#2109428
+- Fix double free in Regexp compilation.
+  Resolves: CVE-2022-28738
+- Fix buffer overrun in String-to-Float conversion.
+  Resolves: CVE-2022-28739
+
 * Thu Feb 10 2022 Vít Ondruch <vondruch@redhat.com> - 3.0.3-159
 - Prevent segfaults running with SystemTap.
   Resolves: rhbz#2015441
