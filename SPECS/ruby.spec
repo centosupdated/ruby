@@ -1,6 +1,6 @@
 %global major_version 2
 %global minor_version 7
-%global teeny_version 4
+%global teeny_version 6
 %global major_minor_version %{major_version}.%{minor_version}
 
 %global ruby_version %{major_minor_version}.%{teeny_version}
@@ -22,7 +22,7 @@
 %endif
 
 
-%global release 137
+%global release 138
 %{!?release_string:%define release_string %{?development_release:0.}%{release}%{?development_release:.%{development_release}}%{?dist}}
 
 # The RubyGems library has to stay out of Ruby directory tree, since the
@@ -49,7 +49,7 @@
 %global irb_version 1.2.6
 %global json_version 2.3.0
 %global net_telnet_version 0.2.0
-%global openssl_version 2.1.2
+%global openssl_version 2.1.3
 %global psych_version 3.1.0
 %global racc_version 1.4.16
 %global rdoc_version 6.2.1.1
@@ -117,8 +117,8 @@ Source15: ruby-rubygems-bundler-v%{bundler_version}.txz
 
 # The load directive is supported since RPM 4.12, i.e. F21+. The build process
 # fails on older Fedoras.
-%{?load:%{SOURCE4}}
-%{?load:%{SOURCE5}}
+%{load:%{SOURCE4}}
+%{load:%{SOURCE5}}
 
 # Fix ruby_version abuse.
 # https://bugs.ruby-lang.org/issues/11002
@@ -146,10 +146,9 @@ Patch5: ruby-1.9.3-mkmf-verbose.patch
 # https://lists.fedoraproject.org/archives/list/ruby-sig@lists.fedoraproject.org/message/LH6L6YJOYQT4Y5ZNOO4SLIPTUWZ5V45Q/
 # For now, load the ABRT hook via this simple patch:
 Patch6: ruby-2.7.0-Initialize-ABRT-hook.patch
-# Workaround "an invalid stdio handle" error on PPC, due to recently introduced
-# hardening features of glibc (rhbz#1361037).
-# https://bugs.ruby-lang.org/issues/12666
-Patch9: ruby-2.3.1-Rely-on-ldd-to-detect-glibc.patch
+# Fix a fiddle import test on an optimized glibc on Power 9.
+# https://bugs.ruby-lang.org/issues/12666#note-13
+Patch9: ruby-3.0.3-fiddle-1.0.8-Rely-on-hard-coded-lib-name-to-detect-glibc.patch
 # Prevent issues with openssl loading when RubyGems are disabled.
 # https://github.com/ruby/openssl/pull/242
 Patch13: ruby-2.8.0-remove-unneeded-gem-require-for-ipaddr.patch
@@ -885,35 +884,6 @@ MSPECOPTS=""
 # https://bugs.ruby-lang.org/issues/16410
 MSPECOPTS="$MSPECOPTS -P 'File.utime allows Time instances in the far future to set mtime and atime'"
 
-# Disable File.lchmod specs, which fails when building against glibc 2.31.9000.
-# https://bugs.ruby-lang.org/issues/16749
-MSPECOPTS="$MSPECOPTS -P 'File.lchmod changes the file mode of the link and not of the file'"
-
-# For now, disable JIT tests in RHEL 8.
-# https://bugzilla.redhat.com/show_bug.cgi?id=1721553
-mv test/ruby/test_jit.rb{,.disabled}
-sed \
-  -e '/^  def test_pause$/,/^  end$/ s/^/#/' \
-  -e '/^  def test_pause_waits_until_compaction$/,/^  end$/ s/^/#/' \
-  -i test/ruby/test_rubyvm_mjit.rb
-
-%ifarch s390x
-# Increase timeout for Fiddle::TestFunction#test_nogvl_poll test, which fails
-# sometimes.
-sed -i '/^    def test_nogvl_poll$/,/^    end$/ s/ 180,/ 1000,/' \
-  test/fiddle/test_function.rb
-# Skip tests which fail sometimes due to timeout.
-sed -i '/^  def test_status_quit$/,/^  end$/ s/^/#/' \
-  test/ruby/test_process.rb
-sed \
-  -e '/^  def test_segv_test$/,/^  end$/ s/^/#/' \
-  -e '/^  def test_segv_loaded_features$/,/^  end$/ s/^/#/' \
-  -e '/^  def test_segv_setproctitle$/,/^  end$/ s/^/#/' \
-  -i test/ruby/test_rubyoptions.rb
-sed -i '/^  def test_ignored_interrupt$/,/^  end$/ s/^/#/' \
-  test/ruby/test_signal.rb
-%endif
-
 # Give an option to increase the timeout in tests.
 # https://bugs.ruby-lang.org/issues/16921
 %{?test_timeout_scale:RUBY_TEST_TIMEOUT_SCALE="%{test_timeout_scale}"} \
@@ -1176,9 +1146,9 @@ sed -i '/^  def test_ignored_interrupt$/,/^  end$/ s/^/#/' \
 
 %files default-gems
 %{gem_dir}/specifications/default/benchmark-0.1.0.gemspec
-%{gem_dir}/specifications/default/cgi-0.1.0.gemspec
+%{gem_dir}/specifications/default/cgi-0.1.0.1.gemspec
 %{gem_dir}/specifications/default/csv-3.1.2.gemspec
-%{gem_dir}/specifications/default/date-3.0.0.gemspec
+%{gem_dir}/specifications/default/date-3.0.3.gemspec
 %{gem_dir}/specifications/default/dbm-1.1.0.gemspec
 %{gem_dir}/specifications/default/delegate-0.1.0.gemspec
 %{gem_dir}/specifications/default/did_you_mean-%{did_you_mean_version}.gemspec
@@ -1328,23 +1298,37 @@ sed -i '/^  def test_ignored_interrupt$/,/^  end$/ s/^/#/' \
 
 
 %changelog
+* Tue Jul 19 2022 Jarek Prokop <jprokop@redhat.com> - 2.7.6-138
+- Upgrade to Ruby 2.7.6.
+  Resolves: rhbz#2109424
+- Fix FTBFS due to an incompatible load directive.
+  Related: rhbz#2109424
+- Fix a fiddle import test on an optimized glibc on Power 9.
+  Related: rhbz#2109424
+- Fix regular Expression Denial of Service Vulnerability of Date Parsing Methods.
+  Resolves: CVE-2021-41817
+- Fix cookie prefix spoofing in CGI::Cookie.parse.
+  Resolves: CVE-2021-41819
+- Fix buffer overrun in String-to-Float conversion.
+  Resolves: CVE-2022-28739
+
 * Thu Jul 15 2021 Jun Aruga <jaruga@redhat.com> - 2.7.4-137
 - Upgrade to Ruby 2.7.4.
 - Fix command injection vulnerability in RDoc.
-  Resolves: rhbz#1986768
+  Resolves: CVE-2021-31799
 - Fix FTP PASV command response can cause Net::FTP to connect to arbitrary host.
-  Resolves: rhbz#1986812
+  Resolves: CVE-2021-31810
 - Fix StartTLS stripping vulnerability in Net::IMAP.
-  Resolves: rhbz#1986813
+  Resolves: CVE-2021-32066
 - Upgrade to Bundler 2.2.24.
   Resolves: CVE-2020-36327
 
 * Wed Apr 07 2021 Pavel Valena <pvalena@redhat.com> - 2.7.3-136
 - Upgrade to Ruby 2.7.3.
-  Resolves: rhbz#1951999
+  Resolves: rhbz#1947938
 - Resolv::DNS: timeouts if multiple IPv6 name servers are given and address
   contains leading zero
-  Resolves: rhbz#1952000
+  Resolves: rhbz#1944227
 
 * Tue Oct 13 2020 Vít Ondruch <vondruch@redhat.com> - 2.7.2-135
 - Upgrade to Ruby 2.7.2.
